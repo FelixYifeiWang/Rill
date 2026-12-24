@@ -159,3 +159,38 @@ func testMovie(container: String = "mp4", codec: String = "libx264") throws -> U
   history.clear()
   #expect(history.position(for: "B", duration: 30) == nil)
 }
+
+@Test @MainActor func scrubbingOnlyUpdatesTimelineAndLandsPrecisely() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
+  let player = Playback()
+  player.open(movie, autoplay: false)
+  defer { player.stop() }
+  for _ in 0..<100 where !player.ready { try await Task.sleep(for: .milliseconds(50)) }
+  try #require(player.ready)
+  var redraws = 0
+  let watch = player.objectWillChange.sink { redraws += 1 }
+  for index in 1...200 { player.seek(Double(index) / 10, interactive: true) }
+  player.seek(20)
+  #expect(player.position == 20)
+  #expect(redraws == 0)
+  withExtendedLifetime(watch) {}
+  try await Task.sleep(for: .milliseconds(500))
+  #expect(abs(player.av.currentTime().seconds - 20) < 0.01)
+  #expect(!player.playing)
+}
+
+@Test @MainActor func previewFollowsLatestRequestAndReusesRecentFrames() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
+  let frames = FramePreview(asset: AVURLAsset(url: movie))
+  for index in 1...48 { frames.request(index) }
+  for _ in 0..<100 where frames.displayed != 48 { try await Task.sleep(for: .milliseconds(20)) }
+  let last = try #require(frames.image)
+  #expect(frames.displayed == 48)
+  frames.request(3)
+  frames.request(48)
+  #expect(frames.image === last)
+  frames.cancel()
+  #expect(frames.image == nil)
+}

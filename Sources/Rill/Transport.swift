@@ -2,6 +2,8 @@ import AVKit
 import SwiftUI
 
 struct Scrubber: View {
+  let position: Double
+  @LocalState private var handleOrigin: Double?
   @ObservedObject var p: Playback
   @ObservedObject var s: Workspace
   @LocalState private var hover: CGFloat?
@@ -9,9 +11,9 @@ struct Scrubber: View {
   @LocalState private var dragging = false
   var body: some View {
     GeometryReader { g in
-      let w = g.size.width
+      let w = max(1, g.size.width)
       let d = max(0.001, p.cut.duration)
-      let x = w * p.position / d
+      let x = w * position / d
       let a = p.trimming ? w * p.cut.start / d : 0
       let b = p.trimming ? w * p.cut.end / d : w
       let height: CGFloat = p.trimming ? 20 : (hover == nil ? 3 : 5)
@@ -29,7 +31,9 @@ struct Scrubber: View {
           let thumb = s.kind == .video && !p.trimming
           VStack(spacing: 4) {
             if thumb, let asset = p.av.currentItem?.asset {
-              StillFrame(asset: asset, second: Int(t * 4)).frame(width: 134, height: 76).clipped()
+              StillFrame(asset: asset, second: Int(t * 4)).id(ObjectIdentifier(asset)).frame(
+                width: 134, height: 76
+              ).clipped()
             }
             Text(stamp(t, precise: true)).font(.caption.monospacedDigit()).padding(.vertical, 3)
           }.padding(3).frame(width: thumb ? 140 : 70).background(
@@ -47,10 +51,11 @@ struct Scrubber: View {
                 p.pause()
                 dragging = true
               }
+              p.seek(v.location.x / w * d, interactive: true)
+            }.onEnded { v in
               p.seek(v.location.x / w * d)
-            }.onEnded { _ in
               dragging = false
-              if resume { p.play() }
+              if resume && p.position < p.range.upperBound { p.play() }
             })
         if p.trimming {
           handle(left: true, x: a, w: w, d: d)
@@ -65,7 +70,7 @@ struct Scrubber: View {
         }
     }.frame(height: p.trimming ? 34 : 22)
       .accessibilityElement(children: .ignore).accessibilityLabel("Playback position")
-      .accessibilityValue(stamp(p.position))
+      .accessibilityValue(stamp(position))
       .accessibilityAdjustableAction { direction in s.jump(direction == .increment ? 5 : -5) }
   }
   func handle(left: Bool, x: CGFloat, w: CGFloat, d: Double) -> some View {
@@ -75,14 +80,19 @@ struct Scrubber: View {
       .offset(x: x - (left ? 16 : 4))
       .gesture(
         DragGesture(minimumDistance: 0, coordinateSpace: .named("track")).onChanged { v in
-          let dx = v.location.x - v.startLocation.x
-          if !dragging {
+          if handleOrigin == nil {
+            handleOrigin = left ? p.cut.start : p.cut.end
             hover = nil
-            dragging = true
           }
-          let target = v.location.x + (left ? 6 : -6)
-          if abs(dx) > 0 { s.mark(start: left, at: target / w * d) }
-        }.onEnded { _ in dragging = false }
+          if let handleOrigin {
+            s.mark(start: left, at: handleOrigin + v.translation.width / w * d, interactive: true)
+          }
+        }.onEnded { v in
+          if let handleOrigin {
+            s.mark(start: left, at: handleOrigin + v.translation.width / w * d)
+          }
+          handleOrigin = nil
+        }
       )
       .help(left ? "Start" : "End")
   }
@@ -104,11 +114,7 @@ struct Transport: View {
             "End")
         }.buttonStyle(Soft()).monospacedDigit()
       }
-      HStack(spacing: 12) {
-        Text(stamp(p.position, precise: p.trimming))
-        Scrubber(p: p, s: s)
-        Text(stamp(p.cut.duration, precise: p.trimming))
-      }.font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Color.ash)
+      TimelineBar(playhead: p.playhead, p: p, s: s)
       HStack(spacing: 2) {
         HStack(spacing: 4) {
           Tool(
@@ -211,26 +217,95 @@ struct Transport: View {
   }
 }
 
-struct StillFrame: View {
-  let asset: AVAsset
+private struct TimelineBar: View {
+  @ObservedObject var playhead: Playhead
+  @ObservedObject var p: Playback
+  let s: Workspace
+  var body: some View {
+    HStack(spacing: 12) {
+      Text(stamp(playhead.seconds, precise: p.trimming))
+      Scrubber(position: playhead.seconds, p: p, s: s)
+      Text(stamp(p.cut.duration, precise: p.trimming))
+    }.font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Color.ash)
+  }
+}
+
+@MainActor
+final class FramePreview: ObservableObject {
+  @Published private(set) var image: CGImage?
+  private(set) var displayed: Int?
+  private let generator: AVAssetImageGenerator
+  private let cache = NSCache<NSNumber, CGImage>()
+  private var requested: Int?
+  private var worker: Task<Void, Never>?
+
+  init(asset: AVAsset) {
+    generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.maximumSize = CGSize(width: 300, height: 170)
+    let slack = CMTime(value: 1, timescale: 5)
+    generator.requestedTimeToleranceBefore = slack
+    generator.requestedTimeToleranceAfter = slack
+    cache.countLimit = 24
+    cache.totalCostLimit = 4 * 1024 * 1024
+  }
+
+  func request(_ quarter: Int) {
+    requested = quarter
+    if let cached = cache.object(forKey: NSNumber(value: quarter)) {
+      displayed = quarter
+      image = cached
+      return
+    }
+    guard worker == nil else { return }
+    // One decode in flight. New pointer positions replace the pending destination.
+    worker = Task {
+      while let target = requested, displayed != target {
+        let time = CMTime(value: Int64(target), timescale: 4)
+        let frame = try? await generator.image(at: time).image
+        guard !Task.isCancelled else { return }
+        if let frame {
+          cache.setObject(
+            frame, forKey: NSNumber(value: target), cost: frame.bytesPerRow * frame.height)
+          if displayed != requested {
+            displayed = target
+            image = frame
+          }
+        } else if requested == target {
+          image = nil
+          displayed = nil
+          break
+        }
+        if requested != displayed {
+          do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        }
+      }
+      worker = nil
+    }
+  }
+  func cancel() {
+    worker?.cancel()
+    worker = nil
+    generator.cancelAllCGImageGeneration()
+    requested = nil
+    displayed = nil
+    image = nil
+    cache.removeAllObjects()
+  }
+}
+
+private struct StillFrame: View {
+  @StateObject private var frames: FramePreview
   let second: Int
-  @LocalState var frame: CGImage?
+  init(asset: AVAsset, second: Int) {
+    _frames = StateObject(wrappedValue: FramePreview(asset: asset))
+    self.second = second
+  }
   var body: some View {
     ZStack {
       Color.black
-      if let frame { Image(decorative: frame, scale: 1).resizable().scaledToFit() }
-    }.task(id: second) {
-      try? await Task.sleep(for: .milliseconds(45))
-      guard !Task.isCancelled else { return }
-      let generator = AVAssetImageGenerator(asset: asset)
-      generator.appliesPreferredTrackTransform = true
-      generator.maximumSize = CGSize(width: 300, height: 170)
-      let slack = CMTime(value: 1, timescale: 5)
-      generator.requestedTimeToleranceBefore = slack
-      generator.requestedTimeToleranceAfter = slack
-      let time = CMTime(value: Int64(second), timescale: 4)
-      let shot = try? await generator.image(at: time).image
-      if !Task.isCancelled { frame = shot }
-    }
+      if let frame = frames.image { Image(decorative: frame, scale: 1).resizable().scaledToFit() }
+    }.onChange(of: second, initial: true) { _, time in frames.request(time) }
+      .onDisappear { frames.cancel() }
   }
 }

@@ -76,13 +76,23 @@ final class Workspace: ObservableObject {
       if !Task.isCancelled { hud = "" }
     }
   }
+  private var hideAt = ContinuousClock.now
   func wake() {
     if idle { idle = false }
-    hideChrome?.cancel()
-    guard immersive && !menuTracking else { return }
+    guard immersive && !menuTracking else {
+      hideChrome?.cancel()
+      hideChrome = nil
+      return
+    }
+    hideAt = .now + .seconds(2.4)
+    guard hideChrome == nil else { return }
     hideChrome = Task {
-      try? await Task.sleep(for: .seconds(2.4))
-      if !Task.isCancelled && player.playing { idle = true }
+      while hideAt > .now {
+        do { try await Task.sleep(until: hideAt, clock: .continuous) } catch { return }
+      }
+      guard !Task.isCancelled else { return }
+      hideChrome = nil
+      if immersive && player.playing && !menuTracking { idle = true }
     }
   }
   func openPanel(folder: Bool = false, add: Bool = false) {
@@ -218,15 +228,15 @@ final class Workspace: ObservableObject {
     if editing { sidebar = false } else { reset() }
     wake()
   }
-  func mark(start: Bool, at time: Double? = nil) {
+  func mark(start: Bool, at time: Double? = nil, interactive: Bool = false) {
+    if player.playing { player.pause() }
     let t = time ?? player.position
-    player.pause()
     if start {
       player.cut.moveStart(to: t)
-      player.seek(player.cut.start)
+      player.seek(player.cut.start, interactive: interactive)
     } else {
       player.cut.moveEnd(to: t)
-      player.seek(player.cut.end)
+      player.seek(player.cut.end, interactive: interactive)
     }
   }
   func jump(_ delta: Double) {

@@ -68,6 +68,7 @@ struct WindowContent: View {
     .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
       s.menuTracking = false
     }
+    .onChange(of: hidden, initial: true) { _, value in p.controlsHidden = value }
     .onChange(of: p.floating) { _, _ in s.wake() }
     .onChange(of: p.playing) { _, _ in s.wake() }
   }
@@ -78,12 +79,12 @@ struct WindowContent: View {
           Stage(s: s, p: p).padding(.bottom, bottom)
           if s.kind == .image {
             photoBar
-          } else if p.ready {
+          } else if p.ready && !hidden {
             Transport(s: s, p: p)
               .frame(maxWidth: p.trimming ? .infinity : 660)
               .padding(.horizontal, p.trimming ? 0 : 18)
               .padding(.bottom, p.trimming ? 0 : 21)
-              .offset(y: hidden ? 10 : 0).opacity(hidden ? 0 : 1).allowsHitTesting(!hidden)
+              .transition(.opacity.combined(with: .offset(y: 10)))
           }
         }
         if s.editing && s.kind == .image {

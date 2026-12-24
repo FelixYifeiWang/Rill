@@ -1,12 +1,42 @@
 import AVKit
 import SwiftUI
 
+// Only the timeline needs to redraw as media time advances.
+@MainActor
+final class Playhead: ObservableObject {
+  @Published var seconds = 0.0
+}
+
 @MainActor
 final class Playback: NSObject, ObservableObject,
   @preconcurrency AVPictureInPictureControllerDelegate
 {
-  let av = AVPlayer()
-  let layer = AVPlayerLayer()
+  private var engine: AVPlayer?
+  var av: AVPlayer {
+    if let engine { return engine }
+    let player = AVPlayer()
+    player.volume = volume
+    player.isMuted = muted
+    player.defaultRate = speed
+    player.actionAtItemEnd = .pause
+    rate = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+      Task { @MainActor in
+        guard let self else { return }
+        let active = self.av.timeControlStatus != .paused
+        if active != self.playing { self.playing = active }
+      }
+    }
+    engine = player
+    return player
+  }
+  private(set) lazy var layer: AVPlayerLayer = {
+    let layer = AVPlayerLayer(player: av)
+    if AVPictureInPictureController.isPictureInPictureSupported() {
+      pip = AVPictureInPictureController(playerLayer: layer)
+      pip?.delegate = self
+    }
+    return layer
+  }()
   private var pip: AVPictureInPictureController?
   private var status: NSKeyValueObservation?
   private var rate: NSKeyValueObservation?
@@ -32,46 +62,38 @@ final class Playback: NSObject, ObservableObject,
   @Published var failure: String?
   @Published var busy = ""
   @Published var playing = false
-  @Published var position = 0.0
+  let playhead = Playhead()
+  var position: Double {
+    get { playhead.seconds }
+    set { if newValue != playhead.seconds { playhead.seconds = newValue } }
+  }
+  var controlsHidden = false {
+    didSet { if oldValue != controlsHidden { updateTicker() } }
+  }
+  private var interactiveSeek = false
   @Published var cut = Cut(duration: 0)
   @Published var trimming = false
   @Published var looping = false
   @Published var speed: Float = 1 {
     didSet {
-      av.defaultRate = speed
+      engine?.defaultRate = speed
+      updateTicker()
       if playing { av.rate = speed }
     }
   }
   @Published var volume: Float = 0.8 {
     didSet {
-      av.volume = volume
-      av.isMuted = false
-      muted = false
+      engine?.volume = volume
+      if muted { muted = false }
     }
   }
-  @Published var muted = false { didSet { av.isMuted = muted } }
+  @Published var muted = false { didSet { engine?.isMuted = muted } }
   @Published var floating = false
   @Published var subtitles: AVMediaSelectionGroup?
   @Published var languages: AVMediaSelectionGroup?
   @Published var cover: NSImage?
   var range: ClosedRange<Double> { trimming ? cut.start...cut.end : 0...cut.duration }
 
-  override init() {
-    super.init()
-    layer.player = av
-    av.volume = volume
-    av.actionAtItemEnd = .pause
-    if AVPictureInPictureController.isPictureInPictureSupported() {
-      pip = AVPictureInPictureController(playerLayer: layer)
-      pip?.delegate = self
-    }
-    rate = av.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-      Task { @MainActor in
-        guard let self else { return }
-        self.playing = self.av.timeControlStatus != .paused
-      }
-    }
-  }
   weak var mainWindow: NSWindow?
   private var automaticPanel: FloatingPlayer?
   func automaticPiP(_ start: Bool) {
@@ -130,6 +152,7 @@ final class Playback: NSObject, ObservableObject,
     completionHandler(true)
   }
   func stop() {
+    syncClock()
     remember()
     fileID = nil
     generation = UUID()
@@ -146,8 +169,8 @@ final class Playback: NSObject, ObservableObject,
       NotificationCenter.default.removeObserver(didFinish)
       self.didFinish = nil
     }
-    av.pause()
-    av.replaceCurrentItem(with: nil)
+    engine?.pause()
+    engine?.replaceCurrentItem(with: nil)
     if let temporary {
       Self.clean(temporary)
       self.temporary = nil
@@ -164,6 +187,7 @@ final class Playback: NSObject, ObservableObject,
     trimming = false
     seeking = false
     seeker = Seeker()
+    interactiveSeek = false
   }
   static func clean(_ url: URL) {
     do { try FileManager.default.removeItem(at: url) } catch {
@@ -253,13 +277,9 @@ final class Playback: NSObject, ObservableObject,
       cut = Cut(duration: duration)
       ready = true
       busy = ""
-      ticker = av.addPeriodicTimeObserver(
-        forInterval: CMTime(value: 1, timescale: 30), queue: .main
-      ) { [weak self] _ in
-        MainActor.assumeIsolated { self?.tick() }
-      }
+      updateTicker()
       didFinish = NotificationCenter.default.addObserver(
-        forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+        forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
       ) { [weak self] _ in
         MainActor.assumeIsolated { self?.finish() }
       }
@@ -278,8 +298,25 @@ final class Playback: NSObject, ObservableObject,
       }
     }
   }
+  private func updateTicker() {
+    guard ready else { return }
+    if let ticker { av.removeTimeObserver(ticker) }
+    // AVPlayer intervals are in media time. Keep the UI cadence independent of speed.
+    let interval = Double(speed) / (controlsHidden ? 2 : 30)
+    ticker = av.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: interval, preferredTimescale: 60000), queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+    syncClock()
+  }
+  private func syncClock() {
+    guard ready, !seeking, playing else { return }
+    let time = av.currentTime().seconds
+    if time.isFinite { position = time }
+  }
   private func tick() {
-    guard ready, !seeking else { return }
+    guard ready, !seeking, !interactiveSeek else { return }
     let t = av.currentTime().seconds
     guard t.isFinite else { return }
     position = t
@@ -314,19 +351,22 @@ final class Playback: NSObject, ObservableObject,
     playing = true
   }
   func pause() {
-    av.pause()
+    engine?.pause()
+    syncClock()
     remember()
-    playing = false
+    if playing { playing = false }
   }
   func toggle() { if playing { pause() } else { play() } }
   func jump(_ delta: Double) {
     guard ready else { return }
+    syncClock()
     seeker.jump(delta, from: position, within: range)
     seek(seeker.pending ?? position)
   }
-  func seek(_ target: Double) {
+  func seek(_ target: Double, interactive: Bool = false) {
     guard ready else { return }
     position = max(range.lowerBound, min(range.upperBound, target))
+    interactiveSeek = interactive
     seeker.pending = position
     if !seeking { chase() }
   }
@@ -334,19 +374,21 @@ final class Playback: NSObject, ObservableObject,
     guard let target = seeker.pending else { return }
     seeking = true
     let token = generation
+    let relaxed = interactiveSeek
+    let slack = relaxed ? CMTime(value: 1, timescale: 10) : .zero
     av.seek(
-      to: CMTime(seconds: target, preferredTimescale: 60000), toleranceBefore: .zero,
-      toleranceAfter: .zero
+      to: CMTime(seconds: target, preferredTimescale: 60000), toleranceBefore: slack,
+      toleranceAfter: slack
     ) { [weak self] _ in
       Task { @MainActor in
         guard let self, self.generation == token else { return }
-        if self.seeker.pending != target {
+        if self.seeker.pending != target || self.interactiveSeek != relaxed {
           self.chase()
           return
         }
         self.seeking = false
         self.seeker.pending = nil
-        if target == self.range.upperBound { self.pause() }
+        if !relaxed && target == self.range.upperBound { self.pause() }
         self.position = target
       }
     }
