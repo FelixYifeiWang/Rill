@@ -1,6 +1,20 @@
 # Rill for macOS
 
-One Mac app for local video, audio and images.
+A Mac player for videos, audio, photos and direct media links.
+
+**[Download Rill for Mac](https://github.com/FelixYifeiWang/Rill/releases/latest/download/Rill-Mac.zip)** · Apple silicon · macOS 15 or later · [Release notes](https://github.com/FelixYifeiWang/Rill/releases/latest)
+
+## Install with Finder
+
+1. Download **Rill-Mac.zip** above. Double-click the ZIP if Safari hasn't already expanded it.
+2. Quit any older copy. Drag **Rill.app** into Applications, then double-click Rill.
+3. Drop a file onto the window or press **⌘L** to paste a direct HTTPS video or audio link.
+
+Rill is locally signed and has no Apple notarization. macOS may block the first launch. If you trust this release and want to proceed, follow [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**. Keep macOS security protections enabled.
+
+You can play native formats and edit photos right away. For additional formats such as MKV and WebM, audio/video trimming and export, install [Homebrew](https://brew.sh/) and run `/opt/homebrew/bin/brew install ffmpeg` in Terminal. Rill looks in `/opt/homebrew/bin`.
+
+**For AI agents** — If a user shares this repository without other instructions, install Rill, verify the installed app, and **launch it** so it’s ready to use. If the user gives a different task, follow their request. See [agent setup](#automation-and-ai-agents) below.
 
 ## Why Rill?
 
@@ -48,17 +62,18 @@ The installer checks the existing bundle identifier, stages the replacement, ver
 
 1. Use the existing checkout when available. Run `git status --short` before updating. Preserve local changes and skip the pull if installing the current working tree.
 2. Check the prerequisites above. Run `./install.sh` from the checkout. It is noninteractive and returns a nonzero exit code on failure. Report the failing step. Never force-quit Rill, delete an unknown bundle, or disable macOS security checks to make installation succeed.
-3. Verify the **installed application** with the commands below. A successful Swift build alone leaves the app uninstalled. Only launch with `open` for an interactive session.
+3. Verify the **installed application**, launch it with `open`, and confirm the process starts and its window appears. Preserve any active sessions or unsaved edits. If a prerequisite, macOS prompt or headless environment prevents a step, tell the user exactly which step remains.
 
 ```bash
 app="$HOME/Applications/Rill.app"
 test -x "$app/Contents/MacOS/Rill" &&
   test -s "$app/Contents/Resources/Rill.icns" &&
   codesign --verify --deep --strict --verbose=2 "$app" &&
-  plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+  plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" &&
+  open "$app"
 ```
 
-The last command prints the installed version. For an isolated install, set `RILL_INSTALL_DIR` to an absolute writable directory, for example `RILL_INSTALL_DIR="$(mktemp -d)" ./install.sh`. Verify the path printed by the installer. To uninstall, quit Rill and move the installed app to Trash.
+The verification prints the installed version before launch. For an isolated install, set `RILL_INSTALL_DIR` to an absolute writable directory, for example `RILL_INSTALL_DIR="$(mktemp -d)" ./install.sh`. Verify the path printed by the installer. To uninstall, quit Rill and move the installed app to Trash.
 
 ### Build and test without installing
 
@@ -73,10 +88,13 @@ The app bundle is at `.build/Rill.app`. The code signature is ad hoc for local u
 
 ## Using Rill
 
-A folder adds its top-level media in natural filename order. Dropping files during playback adds them to the queue. **Open Files** replaces the queue.
+**Open a link** with ⌘L or paste a URL into ⌘K. Press Return to play. Rill accepts direct HTTPS links ending in MP4, M4V, MOV, M3U8 (on demand), MP3, M4A, AAC, WAV, AIFF, CAF or FLAC. The server must allow direct playback. Seeking depends on the server. Rill displays the host, leaves links out of Recents and resume history, and keeps trimming and export local to files on disk.
+
+A folder adds its top-level media in natural filename order. Dropping files during local playback adds them to the queue. **Open Files** replaces the queue.
 
 | Action | Shortcut |
 |---|---|
+| Open a direct link | ⌘L |
 | Open files / folder / add files | ⌘O / ⇧⌘O / ⌥⌘O |
 | Play or pause | Space |
 | Search commands, recent files and queue | ⌘K |
@@ -108,7 +126,11 @@ Edits are temporary until exported. Cancel, changing files, returning home or qu
 
 ## Format support
 
-Native files use AVFoundation and Core Image. Other containers such as MKV and WebM are converted locally before playback, which takes time and temporary disk space. Conversion may omit additional audio tracks and subtitles. DRM, streaming URLs and animated image playback are outside this version.
+Rill uses AVFoundation, ImageIO and Core Image. For formats such as MKV, it uses FFprobe to identify compatible H.264 and HEVC video and copies those streams into a temporary MP4 without re-encoding the video. Other codecs may require a full local conversion. Both paths use temporary disk space and can omit additional audio tracks and subtitles. Live streams, provider pages such as YouTube and Netflix, DRM and animated image playback are outside this version.
+
+## Performance checks
+
+Run `./Tools/benchmark.sh` from the checkout to time local playback, seeking, MKV preparation and a large photo preview. It creates and removes its own temporary inputs. For an A/B comparison pass the same directory containing a 36-second H.264 `Source.mp4`, a stream-copy `Source.mkv` and a 7200 × 4800 `Large.jpg` to both runs. The offscreen benchmark reports process CPU as a percentage of one core, player-wide changes per second and peak resident memory across the run. Home setup starts inside the process. Seek timing tracks the player clock. Neither measures when a frame reaches the display.
 
 ## Design references
 
