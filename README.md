@@ -1,0 +1,119 @@
+# Rill for macOS
+
+One Mac app for local video, audio and images.
+
+## Why Rill?
+
+- **Switch desktops, keep watching.** A full-screen video floats over your next desktop and goes back when you return.
+- **Type the edit.** Press ⌘K and enter `trim 5-12` to select seven seconds for export.
+- **Set your own pace.** Play at any speed from 0.1× to 20×. Even when paused, each arrow press jumps five seconds.
+
+## Install from source
+
+**Already in the checkout? Run `./install.sh` from the repository root.** It builds the release app, signs it locally, installs it at `~/Applications/Rill.app` and verifies the installed signature. It does not launch the app or change default file associations.
+
+### Requirements
+
+- An Apple silicon Mac running macOS 15 or later. Run as the user who will use Rill, without `sudo`.
+- Swift 6 or newer with a macOS SDK. Check with `xcrun swift --version`. If missing, run `xcode-select --install` and complete Apple's installer before continuing.
+- [Homebrew](https://brew.sh/) in the standard Apple silicon location. Install FFmpeg with `/opt/homebrew/bin/brew install ffmpeg` if `/opt/homebrew/bin/ffmpeg` is missing. Rill uses this exact path at runtime for conversion and audio/video export.
+- Git for the fresh clone. The repository is public. No GitHub login is needed.
+
+### Fresh install
+
+Run these commands from a directory where you want the source checkout. If a step fails, the remaining steps will not run.
+
+```bash
+git clone https://github.com/FelixYifeiWang/Rill.git &&
+  cd Rill &&
+  ./install.sh &&
+  open "$HOME/Applications/Rill.app"
+```
+
+Choose **Sample** in the window to test playback without opening personal files. Press Space to pause, then Right to jump five seconds. Press P for Picture in Picture or ⌘K for commands.
+
+### Updating an existing installation
+
+Export any unsaved edits and quit Rill with ⌘Q first. From a clean checkout on `main`, run the following.
+
+```bash
+git pull --ff-only &&
+  ./install.sh &&
+  open "$HOME/Applications/Rill.app"
+```
+
+The installer checks the existing bundle identifier, stages the replacement, verifies it and replaces the whole app. A running copy, a symlink or an unrelated item at the destination stops installation. Your media files are untouched.
+
+### Automation and AI agents
+
+1. Use the existing checkout when available. Run `git status --short` before updating. Preserve local changes and skip the pull if installing the current working tree.
+2. Check the prerequisites above. Run `./install.sh` from the checkout. It is noninteractive and returns a nonzero exit code on failure. Report the failing step. Never force-quit Rill, delete an unknown bundle, or disable macOS security checks to make installation succeed.
+3. Verify the **installed application** with the commands below. A successful Swift build alone leaves the app uninstalled. Only launch with `open` for an interactive session.
+
+```bash
+app="$HOME/Applications/Rill.app"
+test -x "$app/Contents/MacOS/Rill" &&
+  test -s "$app/Contents/Resources/Daybreak.mp4" &&
+  codesign --verify --deep --strict --verbose=2 "$app" &&
+  plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+```
+
+The last command prints the installed version. For an isolated install, set `RILL_INSTALL_DIR` to an absolute writable directory, for example `RILL_INSTALL_DIR="$(mktemp -d)" ./install.sh`. Verify the path printed by the installer. To uninstall, quit Rill and move the installed app to Trash.
+
+### Build and test without installing
+
+```bash
+swift test -c release
+./build.sh
+```
+
+Run `./Tools/check-install.sh` to test a fresh install, an update and protection of an unrelated directory in a temporary location. It cleans up its own test copies.
+
+The app bundle is at `.build/Rill.app`. The code signature is ad hoc for local use. Tests use an existing macOS system sound without playing it. The first build or test run renders the sample clip and photo locally with `bash Tools/art.sh` and caches them under `.build/Examples`. No sample download is needed.
+
+## Using Rill
+
+A folder adds its top-level media in natural filename order. Dropping files during playback adds them to the queue. **Open Files** replaces the queue.
+
+| Action | Shortcut |
+|---|---|
+| Open files / folder / add files | ⌘O / ⇧⌘O / ⌥⌘O |
+| Play or pause | Space |
+| Search commands, recent files and queue | ⌘K |
+| Speed down or up by 0.1× | [ or ] |
+| Return to normal speed | Backslash |
+| Seek 5 seconds | ← or → |
+| Seek 1 or 30 seconds | Option or Shift with ← or → |
+| Step one frame | , or . |
+| Seek to a percentage | 0 through 9 for 0% through 90% |
+| Picture in Picture | P |
+| Full screen | F |
+| Adjust volume / mute | ↑ or ↓ / M |
+| Loop selection or file | L |
+| Show queue / previous or next file | ⌘J / ⌘← or ⌘→ |
+| Edit / mark in and out / export copy | ⌘E / I and O / ⌘S |
+| Return home / keyboard shortcuts | ⇧⌘H / ⌘/ |
+
+**Command palette** — Press ⌘K while a file plays. Enter a time like `1:20`, a relative jump like `-15`, an exact rate like `1.35x`, or a selection like `trim 5-12`. Press Return to apply. Rates span 0.1× through 20×. Very fast playback can skip frames or silence audio. Hover the seek bar for a video preview.
+
+**Picture in Picture** — P toggles the native floating window. When you leave a playing full-screen video for another desktop, Rill opens a resizable mini player about a third of the screen wide. It closes automatically when you return. Hover to pause, skip, close or return. Manually opened PiP windows stay open. The ellipsis menu lets you disable automatic switching. macOS controls PiP availability.
+
+**Trim** a clip by dragging the ends or setting the start and end at the playhead. Play to preview the range. Export video to H.264 MP4 with optional audio removal, or select M4A to extract audio. Export audio to AAC in M4A or 16-bit WAV. Gain and audio removal apply on export. Video exports use the first video and audio tracks, without subtitles. Use the track menu during playback for available embedded tracks.
+
+**Edit** a photo to rotate, mirror, reframe or adjust color. Select a crop proportion and use the scale and position controls to frame the area you want to keep. Export a still as sRGB PNG or JPEG. JPEG uses a white background for transparency. Large previews are scaled for display. Export uses the full source resolution within the crop.
+
+Edits are temporary until exported. Cancel, changing files, returning home or quitting discards the current adjustments. Use a new filename when exporting. Original media is never overwritten. The Recent menu uses the Mac's recent-document list and can be cleared there.
+
+## Format support
+
+Native files use AVFoundation and Core Image. Other containers such as MKV and WebM are converted locally before playback, which takes time and temporary disk space. Conversion may omit additional audio tracks and subtitles. DRM, streaming URLs and animated image playback are outside this version.
+
+## Design references
+
+- [Linear’s design writeup](https://linear.app/now/how-we-redesigned-the-linear-ui) and [Dia](https://www.diabrowser.com/) informed the quieter controls and keyboard-driven navigation.
+
+- [Apple video playback guidance](https://developer.apple.com/design/human-interface-guidelines/playing-video) informed immediate playback, Space and accessible controls.
+- [QuickTime shortcuts](https://support.apple.com/en-is/guide/quicktime-player/qtpa4808515d/mac) assign arrows to individual frames. Rill reserves arrows for jumps and moves frame controls to punctuation.
+- [IINA](https://iina.io/) informed the collapsible queue, native Picture in Picture and subtitle controls.
+- [Preview](https://support.apple.com/guide/preview/crop-resize-or-rotate-an-image-prvw2015/mac) informed photo cropping and rotation.
+- [FFmpeg documentation](https://ffmpeg.org/ffmpeg.html) describes the stream selection and encoding used for exports.
