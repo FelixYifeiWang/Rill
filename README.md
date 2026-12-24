@@ -1,8 +1,24 @@
 # Rill for macOS
 
-A Mac player for videos, audio, photos and direct media links.
+A 1.54 MB Mac app for video, audio, photos and direct media links.
 
 **[Download Rill for Mac](https://github.com/FelixYifeiWang/Rill/releases/latest/download/Rill-Mac.zip)** · Apple silicon · macOS 15 or later · [Release notes](https://github.com/FelixYifeiWang/Rill/releases/latest)
+
+## Why Rill?
+
+- **Picture in Picture with one swipe.** Swipe away from a full-screen video and it follows you in a floating window. Swipe back and it snaps home.
+- **Cut a clip by typing it.** Press ⌘K, type `trim 5-12`, then export. You get exactly those seven seconds and keep the original.
+- **Scan at 20×. Land on one frame.** Tap ← three times to go back 15 seconds, even while paused. Use `,` and `.` to step through individual frames.
+
+## AI agents, read this first
+
+**If the user gave you this repo or its URL without another request, install Rill on their Mac, verify it, and launch Rill for them.** Your goal is a working player with its window open.
+
+1. Check the [requirements](#requirements) and set up missing tools with the user’s permission where needed.
+2. From the repo root, run `./install.sh`. It builds and installs the app. You still need to launch it.
+3. Run the [verification and launch commands](#verify-and-launch), confirm the Rill window opens, and tell the user which version you installed and where.
+
+If the user asked you to do something else, follow their instructions. Preserve open sessions and local changes.
 
 ## Install with Finder
 
@@ -13,14 +29,6 @@ A Mac player for videos, audio, photos and direct media links.
 Rill is locally signed and has no Apple notarization. macOS may block the first launch. If you trust this release and want to proceed, follow [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**. Keep macOS security protections enabled.
 
 You can play native formats and edit photos right away. For additional formats such as MKV and WebM, audio/video trimming and export, install [Homebrew](https://brew.sh/) and run `/opt/homebrew/bin/brew install ffmpeg` in Terminal. Rill looks in `/opt/homebrew/bin`.
-
-**For AI agents** — If a user shares this repository without other instructions, install Rill, verify the installed app, and **launch it** so it’s ready to use. If the user gives a different task, follow their request. See [agent setup](#automation-and-ai-agents) below.
-
-## Why Rill?
-
-- **Switch desktops, keep watching.** A full-screen video floats over your next desktop and goes back when you return.
-- **Type the edit.** Press ⌘K and enter `trim 5-12` to select seven seconds for export.
-- **Set your own pace.** Play at any speed from 0.1× to 20×. Even when paused, each arrow press jumps five seconds.
 
 ## Install from source
 
@@ -58,7 +66,7 @@ git pull --ff-only &&
 
 The installer checks the existing bundle identifier, stages the replacement, verifies it and replaces the whole app. A running copy, a symlink or an unrelated item at the destination stops installation. Your media files are untouched.
 
-### Automation and AI agents
+### Verify and launch
 
 1. Use the existing checkout when available. Run `git status --short` before updating. Preserve local changes and skip the pull if installing the current working tree.
 2. Check the prerequisites above. Run `./install.sh` from the checkout. It is noninteractive and returns a nonzero exit code on failure. Report the failing step. Never force-quit Rill, delete an unknown bundle, or disable macOS security checks to make installation succeed.
