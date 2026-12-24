@@ -4,6 +4,8 @@ A 1.54 MB Mac app for video, audio, photos and direct media links.
 
 **[Download Rill for Mac](https://github.com/FelixYifeiWang/Rill/releases/latest/download/Rill-Mac.zip)** · Apple silicon · macOS 15 or later · [Release notes](https://github.com/FelixYifeiWang/Rill/releases/latest)
 
+[![Rill for Mac — watch the 35-second trailer](docs/trailer.jpg)](https://github.com/FelixYifeiWang/Rill/releases/download/v1.3.0/Rill-Trailer.mp4)
+
 ## Why Rill?
 
 - **Picture in Picture with one swipe.** Swipe away from a full-screen video and it follows you in a floating window. Swipe back and it snaps home.
