@@ -144,10 +144,11 @@ struct Home: View {
               if s.recent.isEmpty { Text("No recent files") }
               ForEach(s.recent, id: \.self) { u in Button(u.lastPathComponent) { s.open([u]) } }
               Divider()
-              Button("Clear Menu") {
+              Button("Clear History") {
+                s.player.history?.clear()
                 NSDocumentController.shared.clearRecentDocuments(nil)
                 s.recent = []
-              }.disabled(s.recent.isEmpty)
+              }
             } label: {
               Image(systemName: "clock.arrow.circlepath").font(.system(size: 15))
             }

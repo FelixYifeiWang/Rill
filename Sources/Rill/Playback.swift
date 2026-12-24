@@ -17,6 +17,15 @@ final class Playback: NSObject, ObservableObject,
   private var generation = UUID()
   private var seeker = Seeker()
   private var seeking = false
+  var history: ResumeHistory?
+  var resumed: ((Double) -> Void)?
+  private var fileID: String?
+  private var checkpointTime = 0.0
+  private func remember() {
+    guard ready, !trimming, let fileID, let history else { return }
+    history.save(position, for: fileID, duration: cut.duration)
+    checkpointTime = ProcessInfo.processInfo.systemUptime
+  }
   var advance: (() -> Void)?
   var report: ((String) -> Void)?
   @Published var ready = false
@@ -121,6 +130,8 @@ final class Playback: NSObject, ObservableObject,
     completionHandler(true)
   }
   func stop() {
+    remember()
+    fileID = nil
     generation = UUID()
     automaticPiP(false)
     if floating { pip?.stopPictureInPicture() }
@@ -161,6 +172,7 @@ final class Playback: NSObject, ObservableObject,
   }
   func open(_ url: URL, autoplay: Bool = true) {
     stop()
+    if history != nil { fileID = ResumeHistory.key(for: url) }
     busy = "Opening…"
     if [
       "mkv", "webm", "avi", "wmv", "flv", "opus", "ogg", "ogv", "wma", "mts", "ts", "m2ts", "mpg",
@@ -227,6 +239,17 @@ final class Playback: NSObject, ObservableObject,
         busy = ""
         return
       }
+      if let fileID, let point = history?.position(for: fileID, duration: duration) {
+        let success = await av.seek(
+          to: CMTime(seconds: point, preferredTimescale: 60000), toleranceBefore: .zero,
+          toleranceAfter: .zero)
+        guard av.currentItem === item else { return }
+        if success {
+          position = point
+          resumed?(point)
+        }
+      }
+      checkpointTime = ProcessInfo.processInfo.systemUptime
       cut = Cut(duration: duration)
       ready = true
       busy = ""
@@ -260,6 +283,11 @@ final class Playback: NSObject, ObservableObject,
     let t = av.currentTime().seconds
     guard t.isFinite else { return }
     position = t
+    if playing && !trimming && history != nil
+      && ProcessInfo.processInfo.systemUptime - checkpointTime >= 5
+    {
+      remember()
+    }
     if trimming && playing && t >= cut.end && cut.end < cut.duration { finish() }
   }
   private func finish() {
@@ -271,7 +299,10 @@ final class Playback: NSObject, ObservableObject,
       av.pause()
       playing = false
       position = range.upperBound
-      if !trimming { advance?() }
+      if !trimming {
+        remember()
+        advance?()
+      }
     }
   }
   func play() {
@@ -284,6 +315,7 @@ final class Playback: NSObject, ObservableObject,
   }
   func pause() {
     av.pause()
+    remember()
     playing = false
   }
   func toggle() { if playing { pause() } else { play() } }

@@ -106,3 +106,41 @@ let movie: URL = {
   let fast = p.av.currentTime().seconds - slow
   #expect(fast > 6 && fast < 15)
 }
+
+@Test @MainActor func interruptedClipResumesInAnotherPlayer() async throws {
+  let suite = "rill-test-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let first = Playback()
+  first.history = ResumeHistory(defaults: defaults)
+  first.open(movie, autoplay: false)
+  for _ in 0..<100 where !first.ready { try await Task.sleep(for: .milliseconds(50)) }
+  try #require(first.ready)
+  first.seek(13.25)
+  first.stop()
+  let next = Playback()
+  next.history = ResumeHistory(defaults: defaults)
+  next.open(movie, autoplay: false)
+  defer { next.stop() }
+  for _ in 0..<100 where !next.ready { try await Task.sleep(for: .milliseconds(50)) }
+  try #require(next.ready)
+  #expect(abs(next.av.currentTime().seconds - 13.25) < 0.05)
+  next.trimming = true
+  next.seek(21)
+  next.stop()
+  let key = try #require(ResumeHistory.key(for: movie))
+  #expect(next.history?.position(for: key, duration: 36) == 13.25)
+}
+@Test func clearingHistoryAndFinishingBothResetProgress() throws {
+  let suite = "rill-test-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let history = ResumeHistory(defaults: defaults)
+  history.save(14, for: "A", duration: 30)
+  history.save(9, for: "B", duration: 30)
+  history.save(30, for: "A", duration: 30)
+  #expect(history.position(for: "A", duration: 30) == nil)
+  #expect(history.position(for: "B", duration: 30) == 9)
+  history.clear()
+  #expect(history.position(for: "B", duration: 30) == nil)
+}

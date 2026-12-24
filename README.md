@@ -102,7 +102,9 @@ A folder adds its top-level media in natural filename order. Dropping files duri
 
 **Edit** a photo to rotate, mirror, reframe or adjust color. Select a crop proportion and use the scale and position controls to frame the area you want to keep. Export a still as sRGB PNG or JPEG. JPEG uses a white background for transparency. Large previews are scaled for display. Export uses the full source resolution within the crop.
 
-Edits are temporary until exported. Cancel, changing files, returning home or quitting discards the current adjustments. Use a new filename when exporting. Original media is never overwritten. The Recent menu uses the Mac's recent-document list and can be cleared there.
+Edits are temporary until exported. Cancel, changing files, returning home or quitting discards the current adjustments. Use a new filename when exporting. Original media is never overwritten.
+
+**Resume playback** — Reopen a video or audio file to continue where you left off. Rill saves up to 200 positions locally, including when you pause, switch files or quit. Finished files start over. Press **0** to restart at any time. Choose **Recents → Clear History** on the home screen to clear recent files and saved positions.
 
 ## Format support
 

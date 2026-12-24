@@ -63,6 +63,7 @@ final class Workspace: ObservableObject {
   }
 
   init() {
+    player.resumed = { [weak self] time in self?.show("Resumed at " + stamp(time)) }
     player.advance = { [weak self] in self?.move(1) }
     player.report = { [weak self] error in self?.issue = error }
   }

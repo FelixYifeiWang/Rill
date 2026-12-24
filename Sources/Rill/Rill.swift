@@ -42,6 +42,7 @@ import SwiftUI
     window.minSize = NSSize(width: 820, height: 520)
     window.collectionBehavior.insert(.fullScreenPrimary)
     space.window = window
+    space.player.history = ResumeHistory(defaults: .standard)
     space.player.mainWindow = window
     space.recent = NSDocumentController.shared.recentDocumentURLs
     let host = NSHostingView(rootView: WindowContent(s: space, p: space.player))
