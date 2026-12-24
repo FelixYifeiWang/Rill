@@ -5,16 +5,24 @@ import ImageIO
 
 // Keep the original lazy until export. Decode a display-sized raster for interaction.
 struct Photo {
-  let original: CIImage
+  private let source: CGImageSource
+  let size: CGSize
+  var original: CIImage {
+    CIImage(cgImageSource: source, index: 0, options: [.applyOrientationProperty: true])
+  }
   let raster: CGImage
   let limit: Int
 
   init?(_ url: URL, limit: Int) {
-    guard
-      let original = CIImage(
-        contentsOf: url, options: [.applyOrientationProperty: true, .cacheImmediately: false])
+    guard let input = CGImageSourceCreateWithURL(url as CFURL, nil),
+      CGImageSourceGetCount(input) > 0,
+      let metadata = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any],
+      let width = metadata[kCGImagePropertyPixelWidth] as? Int,
+      let height = metadata[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
     else { return nil }
-    self.original = original
+    source = input
+    let rotated = (metadata[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+    size = rotated ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     self.limit = limit
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -22,12 +30,12 @@ struct Photo {
       kCGImageSourceShouldCacheImmediately: true,
       kCGImageSourceThumbnailMaxPixelSize: limit,
     ]
-    if let input = CGImageSourceCreateWithURL(url as CFURL, nil),
-      let image = CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary)
+    if let image = CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary) {
+      raster = image
+    } else if let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]),
+      let bitmap = Adjustments().preview(image)
     {
-      raster = image
-    } else if let image = Adjustments().preview(original) {
-      raster = image
+      raster = bitmap
     } else {
       return nil
     }

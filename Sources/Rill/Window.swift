@@ -99,7 +99,7 @@ struct WindowContent: View {
             Editor(s: s, p: p)
           } else {
             Tool("chevron.left", "Back to home  ⇧⌘H", hint: "Home", action: s.home)
-            Text(s.current?.deletingPathExtension().lastPathComponent ?? "").font(
+            Text(s.displayName).font(
               .system(size: 13, weight: .medium)
             ).lineLimit(1).truncationMode(.middle)
             Text(s.current?.pathExtension.uppercased() ?? "").font(
@@ -115,22 +115,31 @@ struct WindowContent: View {
                   s.edit(true)
                 }
               }
-              Tool("sidebar.right", "Queue  ⌘J", hint: "Queue", active: s.sidebar) {
-                s.sidebar.toggle()
-                s.wake()
+              if s.online {
+                Tool("safari", "Open in browser", hint: "Browser") {
+                  if let url = s.current { NSWorkspace.shared.open(url) }
+                }
+              } else {
+                Tool("sidebar.right", "Queue  ⌘J", hint: "Queue", active: s.sidebar) {
+                  s.sidebar.toggle()
+                  s.wake()
+                }
               }
               Tool("command", "Commands  ⌘K", hint: "Commands") { s.palette = true }
               Menu {
                 Button("Open Files…") { s.openPanel() }
-                Button("Add to Queue…") { s.openPanel(add: true) }
+                Button("Open Link…") { s.promptForLink() }
+                if !s.online { Button("Add to Queue…") { s.openPanel(add: true) } }
                 Button("Open Folder…") { s.openPanel(folder: true) }
                 Divider()
                 if s.kind == .video {
                   Toggle("Auto PiP When Switching Desktops", isOn: $s.autoPip)
                   Divider()
                 }
-                Button("Show in Finder") {
-                  if let url = s.current { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                if !s.online {
+                  Button("Show in Finder") {
+                    if let url = s.current { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                  }
                 }
                 Button("Keyboard Shortcuts") { s.shortcuts = true }
                 Button("Close Media", action: s.home)

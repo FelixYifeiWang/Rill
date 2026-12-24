@@ -50,7 +50,7 @@ struct PhotoControls: View {
         slider("Saturation", $edit.saturation, 0...2)
         Divider()
         if let photo = s.photo {
-          let size = edit.outputSize(photo.original.extent.size)
+          let size = edit.outputSize(photo.size)
           Text("\(Int(size.width)) × \(Int(size.height)) px").foregroundStyle(Color.ash)
             .monospacedDigit()
         }
@@ -164,7 +164,7 @@ struct Stage: View {
             }.frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: 18)).shadow(
               color: .black.opacity(0.45), radius: 28, y: 16
             ).padding(.bottom, 10)
-            Text(s.current?.deletingPathExtension().lastPathComponent ?? "").font(.title2.bold())
+            Text(s.displayName).font(.title2.bold())
               .lineLimit(1).truncationMode(.middle)
             Text(s.current?.pathExtension.uppercased() ?? "").foregroundStyle(Color.ash)
           }.padding(.horizontal, 30).frame(maxWidth: .infinity, maxHeight: .infinity)

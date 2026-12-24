@@ -90,7 +90,8 @@ import SwiftUI
   }
   func key(_ event: NSEvent) -> Bool {
     if space.palette { return space.paletteKey(event.keyCode) }
-    guard space.current != nil, space.job == nil, !event.modifierFlags.contains(.command),
+    guard space.current != nil, space.job == nil,
+      !event.modifierFlags.contains(.command),
       !event.modifierFlags.contains(.control)
     else { return false }
     let step = Workspace.interval(
@@ -172,6 +173,7 @@ import SwiftUI
       withTitle: "Quit Rill", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let file = menu("File")
     command(file, "Open Files…", "o", 1)
+    command(file, "Open Link…", "l", 16)
     command(file, "Open Folder…", "o", 2, [.shift, .command])
     command(file, "Add to Queue…", "o", 3, [.option, .command])
     file.addItem(.separator())
@@ -212,14 +214,15 @@ import SwiftUI
     case 4: space.edit(!space.editing)
     case 5: space.export()
     case 6: space.home()
-    case 7: if !space.editing { space.sidebar.toggle() }
-    case 8: if space.kind == .video { space.player.togglePiP() }
+    case 7: if !space.online && !space.editing { space.sidebar.toggle() }
+    case 8: if space.kind == .video && space.player.ready { space.player.togglePiP() }
     case 9: window.toggleFullScreen(nil)
     case 10: space.player.toggle()
     case 11: space.move(-1)
     case 12: space.move(1)
     case 13: space.shortcuts = true
     case 15: space.palette.toggle()
+    case 16: space.promptForLink()
     default: break
     }
   }

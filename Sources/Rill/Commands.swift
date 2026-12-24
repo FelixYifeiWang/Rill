@@ -70,6 +70,14 @@ struct ActionItem {
 extension Workspace {
   func commands(_ raw: String) -> [ActionItem] {
     let q = raw.trimmingCharacters(in: .whitespaces)
+    if enteringLink || q.lowercased().hasPrefix("https://") {
+      guard let link = MediaLink(q) else { return [] }
+      return [
+        ActionItem("play.circle", "Play from " + link.host) {
+          self.openLink(link)
+        }
+      ]
+    }
     if player.ready, q.lowercased().hasPrefix("speed "), let v = Float(q.dropFirst(6)),
       (0.1...20).contains(v)
     {
@@ -92,7 +100,7 @@ extension Workspace {
           ActionItem("speedometer", "Set speed to \(v.formatted())×") { self.player.speed = v }
         ]
       case .trim(let a, let b):
-        if b > player.cut.duration { return [] }
+        if online || b > player.cut.duration { return [] }
         return [
           ActionItem(
             "scissors", "Trim from " + stamp(a, precise: true) + " to " + stamp(b, precise: true)
@@ -126,13 +134,16 @@ extension Workspace {
       items.append(ActionItem("square.and.arrow.up", "Export a copy", "⌘ S") { self.export() })
     }
     if current != nil {
-      items.append(
-        ActionItem("list.bullet", sidebar ? "Hide queue" : "Show queue", "⌘ J") {
-          self.sidebar.toggle()
-        })
+      if !online {
+        items.append(
+          ActionItem("list.bullet", sidebar ? "Hide queue" : "Show queue", "⌘ J") {
+            self.sidebar.toggle()
+          })
+      }
       items.append(ActionItem("house", "Go home", "⇧ ⌘ H") { self.home() })
     }
     items.append(ActionItem("doc.badge.plus", "Open files", "⌘ O") { self.openPanel() })
+    items.append(ActionItem("link", "Open link", "⌘ L") { self.promptForLink() })
     items.append(ActionItem("folder", "Open folder", "⇧ ⌘ O") { self.openPanel(folder: true) })
     items.append(ActionItem("keyboard", "Keyboard shortcuts", "⌘ /") { self.shortcuts = true })
     if player.ready {
@@ -192,7 +203,11 @@ struct Palette: View {
     VStack(spacing: 0) {
       HStack(spacing: 12) {
         Image(systemName: "magnifyingglass").foregroundStyle(Color.ash)
-        TextField("Search files and commands", text: $s.query).textFieldStyle(.plain).font(
+        TextField(
+          s.enteringLink
+            ? "Paste a direct HTTPS video or audio link" : "Search files, links and commands",
+          text: $s.query
+        ).textFieldStyle(.plain).font(
           .system(size: 16)
         ).focused($focus).onChange(of: s.query) { _, _ in s.row = 0 }
         Keycap(text: "esc")
@@ -201,7 +216,13 @@ struct Palette: View {
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(spacing: 2) {
-            if items.isEmpty { Text("No matching commands").foregroundStyle(Color.ash).padding(24) }
+            if items.isEmpty {
+              Text(
+                s.enteringLink || s.query.contains("://")
+                  ? "Use a direct link ending in .mp4, .mp3 or another media format."
+                  : "No matching commands"
+              ).foregroundStyle(Color.ash).padding(24)
+            }
             ForEach(items.indices, id: \.self) { n in
               let item = items[n]
               Button(action: { s.choose(item) }) {
@@ -223,7 +244,10 @@ struct Palette: View {
       }
       Divider()
       HStack {
-        Text(s.player.ready ? "Try  1:20   ·   +15   ·   1.5x   ·   trim 5-12" : "↑ ↓   Navigate")
+        Text(
+          s.enteringLink
+            ? "MP4   ·   MOV   ·   MP3   ·   HLS on demand"
+            : s.player.ready ? "Try  1:20   ·   +15   ·   1.5x   ·   trim 5-12" : "↑ ↓   Navigate")
         Spacer()
         Text("Run   ↵")
       }.foregroundStyle(Color.ash).font(.system(size: 12)).padding(.horizontal, 19).frame(

@@ -11,10 +11,12 @@ final class Workspace: ObservableObject {
   @Published var sidebar = false
   @Published var editing = false
   @Published var shortcuts = false
+  @Published var enteringLink = false
   @Published var query = ""
   @Published var row = 0
   @Published var palette = false {
     didSet {
+      enteringLink = false
       query = ""
       row = 0
       wake()
@@ -54,9 +56,11 @@ final class Workspace: ObservableObject {
   private var drawing: Task<Void, Never>?
   private var scan: Task<Void, Never>?
   private var loading: Task<Void, Never>?
-  var kind: Kind? { current.flatMap(Kind.init) }
+  var kind: Kind? {
+    online ? (current.flatMap(Kind.init) == .audio ? .audio : .video) : current.flatMap(Kind.init)
+  }
   var index: Int { current.flatMap { files.firstIndex(of: $0) } ?? 0 }
-  var canEdit: Bool { kind == .image ? preview != nil : player.ready }
+  var canEdit: Bool { !online && (kind == .image ? preview != nil : player.ready) }
   var formats: [String] {
     kind == .image ? ["png", "jpg"] : kind == .audio ? ["m4a", "wav"] : ["mp4", "m4a"]
   }
@@ -123,7 +127,7 @@ final class Workspace: ObservableObject {
     var seen = Set<URL>()
     let urls = incoming.filter { seen.insert($0).inserted }
     guard let first = urls.first else { return }
-    if add && current != nil {
+    if add && current != nil && !online {
       let known = Set(files)
       files += urls.filter { !known.contains($0) }
       sidebar = true
@@ -206,7 +210,7 @@ final class Workspace: ObservableObject {
   private var upgrading = false
   func requestDetail() {
     guard let current, let photo, photo.limit < 4096, !upgrading,
-      max(photo.original.extent.width, photo.original.extent.height) > 2048
+      max(photo.size.width, photo.size.height) > 2048
     else { return }
     upgrading = true
     loading = Task {
@@ -299,10 +303,10 @@ final class Workspace: ObservableObject {
     write(to: dest)
   }
   func write(to dest: URL) {
-    guard let current else { return }
+    guard let current, current.isFileURL else { return }
     let conversion = Conversion()
     let settings = adjustments
-    let original = photo?.original
+    let original = photo
     let cut = player.cut
     let mute = silent && format == "mp4"
     let adjustment = gain
@@ -312,7 +316,7 @@ final class Workspace: ObservableObject {
       do {
         try await Task.detached {
           if let original {
-            try settings.save(original, to: dest)
+            try settings.save(original.original, to: dest)
           } else {
             try conversion.run(current, to: dest, cut: cut, silent: mute, gain: adjustment)
           }

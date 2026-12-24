@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreImage
+import ImageIO
 import Testing
 
 @testable import Rill
@@ -250,4 +251,19 @@ func preparingMovieCopiesCompatibleVideoAndConvertsOtherCodecs(codec: String) as
   p.play()
   try await Task.sleep(for: .milliseconds(550))
   #expect(p.position > 12.15)
+}
+
+@Test func rotatedImageMetadataMatchesPreviewAndExport() throws {
+  let file = scratch("jpg")
+  defer { try? FileManager.default.removeItem(at: file) }
+  let target = try #require(
+    CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil))
+  let source = CIImage(color: .blue).cropped(to: CGRect(x: 0, y: 0, width: 100, height: 60))
+  let bitmap = try #require(Adjustments().preview(source))
+  CGImageDestinationAddImage(target, bitmap, [kCGImagePropertyOrientation: 6] as CFDictionary)
+  try #require(CGImageDestinationFinalize(target))
+  let photo = try #require(Photo(file, limit: 2048))
+  #expect(photo.size == CGSize(width: 60, height: 100))
+  #expect(photo.raster.width == 60)
+  #expect(photo.original.extent.size == photo.size)
 }

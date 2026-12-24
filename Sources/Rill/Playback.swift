@@ -196,6 +196,15 @@ final class Playback: NSObject, ObservableObject,
   }
   func open(_ url: URL, autoplay: Bool = true) {
     stop()
+    if !url.isFileURL {
+      guard url.scheme?.lowercased() == "https" else {
+        failure = "Use an HTTPS media link."
+        return
+      }
+      busy = "Connecting…"
+      load(url, autoplay: autoplay)
+      return
+    }
     if history != nil { fileID = ResumeHistory.key(for: url) }
     busy = "Opening…"
     if [
@@ -248,7 +257,11 @@ final class Playback: NSObject, ObservableObject,
       Task { @MainActor in
         guard let self, self.av.currentItem === item, !self.ready else { return }
         if item.status == .failed {
-          if let retry {
+          if !url.isFileURL {
+            self.failure =
+              "Unable to play this stream. Try a direct media link or open it in your browser."
+            self.busy = ""
+          } else if let retry {
             self.convert(retry, autoplay: autoplay, allowCopy: false)
           } else if self.temporary == nil {
             self.convert(url, autoplay: autoplay)
@@ -269,7 +282,10 @@ final class Playback: NSObject, ObservableObject,
       let duration = try? await item.asset.load(.duration).seconds
       guard av.currentItem === item else { return }
       guard let duration, duration.isFinite, duration > 0 else {
-        failure = "The file has no playable duration."
+        failure =
+          (item.asset as? AVURLAsset)?.url.isFileURL == false
+          ? "This stream has no fixed duration. Try a video on demand."
+          : "The file has no playable duration."
         busy = ""
         return
       }
@@ -359,7 +375,11 @@ final class Playback: NSObject, ObservableObject,
     } else if interactiveSeek {
       seek(position)
     }
-    av.playImmediately(atRate: speed)
+    if (av.currentItem?.asset as? AVURLAsset)?.url.isFileURL == false {
+      av.play()
+    } else {
+      av.playImmediately(atRate: speed)
+    }
     playing = true
   }
   func pause() {

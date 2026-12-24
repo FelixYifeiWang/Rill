@@ -133,6 +133,7 @@ struct Home: View {
           }.buttonStyle(.plain).help("Commands").padding(.top, 31)
           HStack(spacing: 16) {
             quick("doc", "Open files", "⌘O") { s.openPanel() }
+            quick("link", "Open link", "⌘L") { s.promptForLink() }
             quick("folder", "Open folder", "⇧⌘O") { s.openPanel(folder: true) }
           }.padding(.top, 16)
         }.offset(y: -10).opacity(s.palette ? 0 : 1)
@@ -179,14 +180,16 @@ struct Home: View {
           Text(shortcut).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
         }
       }.padding(.horizontal, 9)
-    }.buttonStyle(Soft(bare: true)).help(icon == "doc" ? "Open" : "Folder")
+    }.buttonStyle(Soft(bare: true)).help(
+      icon == "link" ? "Link" : icon == "doc" ? "Open" : "Folder")
   }
 }
 
 struct Guide: View {
   @Environment(\.dismiss) var dismiss
   let rows = [
-    ("Open files", "⌘ O"), ("Open folder", "⇧ ⌘ O"), ("Play or pause", "Space"),
+    ("Open files", "⌘ O"), ("Open link", "⌘ L"), ("Open folder", "⇧ ⌘ O"),
+    ("Play or pause", "Space"),
     ("Seek 5 seconds", "←   →"), ("Seek 1 second", "⌥ ←   ⌥ →"), ("Seek 30 seconds", "⇧ ←   ⇧ →"),
     ("Previous or next frame", ",   ."), ("Volume", "↓   ↑"), ("Mute", "M"),
     ("Loop current file", "L"), ("Previous or next file", "⌘ ←   ⌘ →"), ("Picture in Picture", "P"),
