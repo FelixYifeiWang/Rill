@@ -207,9 +207,13 @@ final class Playback: NSObject, ObservableObject,
       load(url, autoplay: autoplay)
     }
   }
-  private func convert(_ url: URL, autoplay: Bool) {
+  private func convert(_ url: URL, autoplay: Bool, allowCopy: Bool = true) {
     status = nil
     av.replaceCurrentItem(with: nil)
+    if let temporary {
+      Self.clean(temporary)
+      self.temporary = nil
+    }
     busy = "Preparing a compatible copy…"
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       .appendingPathExtension(Kind(url) == .audio ? "m4a" : "mp4")
@@ -217,14 +221,18 @@ final class Playback: NSObject, ObservableObject,
     converting = job
     Task {
       do {
-        try await Task.detached { try job.run(url, to: temp) }.value
+        let copied = try await Task.detached {
+          if allowCopy && Kind(url) == .video { return try job.prepareVideo(url, to: temp) }
+          try job.run(url, to: temp)
+          return false
+        }.value
         guard converting === job else {
           Self.clean(temp)
           return
         }
         converting = nil
         temporary = temp
-        load(temp, autoplay: autoplay)
+        load(temp, autoplay: autoplay, retry: copied ? url : nil)
       } catch {
         if converting === job {
           failure = error.localizedDescription
@@ -234,13 +242,15 @@ final class Playback: NSObject, ObservableObject,
       }
     }
   }
-  private func load(_ url: URL, autoplay: Bool) {
+  private func load(_ url: URL, autoplay: Bool, retry: URL? = nil) {
     let item = AVPlayerItem(url: url)
     status = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
       Task { @MainActor in
         guard let self, self.av.currentItem === item, !self.ready else { return }
         if item.status == .failed {
-          if self.temporary == nil {
+          if let retry {
+            self.convert(retry, autoplay: autoplay, allowCopy: false)
+          } else if self.temporary == nil {
             self.convert(url, autoplay: autoplay)
           } else {
             self.failure = item.error?.localizedDescription ?? "Unable to play this file."
@@ -346,6 +356,8 @@ final class Playback: NSObject, ObservableObject,
     guard ready else { return }
     if position >= range.upperBound - 0.001 || position < range.lowerBound {
       seek(range.lowerBound)
+    } else if interactiveSeek {
+      seek(position)
     }
     av.playImmediately(atRate: speed)
     playing = true

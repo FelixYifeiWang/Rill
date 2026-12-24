@@ -33,10 +33,12 @@ final class Workspace: ObservableObject {
     }
   }
   @Published var issue: String?
-  @Published var photo: CIImage?
+  @Published var photo: Photo?
   @Published var preview: CGImage?
-  @Published var adjustments = Adjustments() { didSet { refresh() } }
-  @Published var zoom = 1.0
+  @Published var adjustments = Adjustments() { didSet { if adjustments != oldValue { refresh() } } }
+  @Published var zoom = 1.0 {
+    didSet { if zoom > 1 && oldValue == 1 { requestDetail() } }
+  }
   @Published var silent = false
   @Published var gain = 0.0
   @Published var format = ""
@@ -136,7 +138,9 @@ final class Workspace: ObservableObject {
     saved = nil
     scan?.cancel()
     loading?.cancel()
+    upgrading = false
     drawing?.cancel()
+    drawing = nil
     player.stop()
     current = nil
     sidebar = false
@@ -150,7 +154,9 @@ final class Workspace: ObservableObject {
   }
   func select(_ url: URL) {
     loading?.cancel()
+    upgrading = false
     drawing?.cancel()
+    drawing = nil
     palette = false
     handoff = SpaceHandoff()
     current = url
@@ -173,9 +179,10 @@ final class Workspace: ObservableObject {
     if kind == .image {
       player.stop()
       player.busy = "Opening…"
+      let limit = displayLimit
       loading = Task {
         let image = await Task.detached {
-          CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
+          Photo(url, limit: limit)
         }.value
         guard !Task.isCancelled else { return }
         if let image {
@@ -190,18 +197,47 @@ final class Workspace: ObservableObject {
       player.open(url)
     }
   }
-  func refresh() {
-    drawing?.cancel()
-    guard let photo else { return }
-    let settings = adjustments
+  private var displayLimit: Int {
+    guard let window else { return 2048 }
+    let frame = window.contentLayoutRect
+    return max(frame.width, frame.height) * window.backingScaleFactor > 2048 ? 4096 : 2048
+  }
+
+  private var upgrading = false
+  func requestDetail() {
+    guard let current, let photo, photo.limit < 4096, !upgrading,
+      max(photo.original.extent.width, photo.original.extent.height) > 2048
+    else { return }
+    upgrading = true
+    loading = Task {
+      let detailed = await Task.detached { Photo(current, limit: 4096) }.value
+      guard !Task.isCancelled else { return }
+      upgrading = false
+      if let detailed {
+        self.photo = detailed
+        refresh()
+      }
+    }
+  }
+
+  private func refresh() {
+    guard photo != nil, drawing == nil else { return }
+    // Render the newest slider state at each opportunity. Never queue a backlog
+    // of intermediate frames, or wait for the user to stop moving the slider.
     drawing = Task {
-      try? await Task.sleep(for: .milliseconds(18))
-      if Task.isCancelled { return }
-      let bitmap = await Task.detached { settings.preview(photo) }.value
-      if Task.isCancelled { return }
-      preview = bitmap
-      player.busy = ""
-      if bitmap == nil { player.failure = "The image couldn’t be rendered." }
+      defer { if !Task.isCancelled { drawing = nil } }
+      while !Task.isCancelled, let input = photo {
+        let settings = adjustments
+        let bitmap = await Task.detached { input.preview(settings) }.value
+        guard !Task.isCancelled else { return }
+        guard input.raster === photo?.raster else { continue }
+        if let bitmap { preview = bitmap }
+        player.busy = ""
+        if settings == adjustments {
+          if bitmap == nil { player.failure = "The image couldn’t be rendered." }
+          return
+        }
+      }
     }
   }
   func move(_ count: Int) {
@@ -266,7 +302,7 @@ final class Workspace: ObservableObject {
     guard let current else { return }
     let conversion = Conversion()
     let settings = adjustments
-    let original = photo
+    let original = photo?.original
     let cut = player.cut
     let mute = silent && format == "mp4"
     let adjustment = gain

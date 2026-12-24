@@ -50,7 +50,7 @@ struct PhotoControls: View {
         slider("Saturation", $edit.saturation, 0...2)
         Divider()
         if let photo = s.photo {
-          let size = edit.render(photo).extent
+          let size = edit.outputSize(photo.original.extent.size)
           Text("\(Int(size.width)) × \(Int(size.height)) px").foregroundStyle(Color.ash)
             .monospacedDigit()
         }
@@ -107,6 +107,7 @@ struct Stage: View {
   @ObservedObject var s: Workspace
   @ObservedObject var p: Playback
   @LocalState private var startZoom: Double?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     ZStack {
       Color.black
@@ -125,10 +126,24 @@ struct Stage: View {
         }
       } else if s.kind == .image, let preview = s.preview {
         GeometryReader { g in
+          let fit = min(
+            g.size.width / CGFloat(preview.width), g.size.height / CGFloat(preview.height))
           ScrollView([.horizontal, .vertical]) {
-            Image(decorative: preview, scale: 1).resizable().scaledToFit()
-              .frame(width: g.size.width * s.zoom, height: g.size.height * s.zoom)
-          }.scrollDisabled(s.zoom == 1)
+            Image(decorative: preview, scale: 1).resizable()
+              .frame(
+                width: CGFloat(preview.width) * fit * s.zoom,
+                height: CGFloat(preview.height) * fit * s.zoom
+              )
+              .frame(minWidth: g.size.width, minHeight: g.size.height)
+              .animation(
+                startZoom == nil && !reduceMotion ? .easeOut(duration: 0.18) : nil, value: s.zoom)
+          }.defaultScrollAnchor(.center)
+            .scrollDisabled(s.zoom == 1)
+            .onChange(of: g.size) { _, size in
+              if max(size.width, size.height) * (s.window?.backingScaleFactor ?? 1) > 2048 {
+                s.requestDetail()
+              }
+            }
             .onTapGesture(count: 2) { s.zoom = s.zoom == 1 ? 2 : 1 }
             .gesture(
               MagnifyGesture().onChanged { value in

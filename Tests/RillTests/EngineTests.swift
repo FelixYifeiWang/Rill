@@ -194,3 +194,60 @@ func testMovie(container: String = "mp4", codec: String = "libx264") throws -> U
   frames.cancel()
   #expect(frames.image == nil)
 }
+
+@Test(arguments: ["libx264", "ffv1"])
+func preparingMovieCopiesCompatibleVideoAndConvertsOtherCodecs(codec: String) async throws {
+  let movie = try testMovie(container: "mkv", codec: codec)
+  let output = scratch("mp4")
+  defer {
+    try? FileManager.default.removeItem(at: movie)
+    try? FileManager.default.removeItem(at: output)
+  }
+  let copied = try Conversion().prepareVideo(movie, to: output)
+  #expect(copied == (codec == "libx264"))
+  let asset = AVURLAsset(url: output)
+  #expect(try await asset.load(.isPlayable))
+  #expect(abs(try await asset.load(.duration).seconds - 36) < 0.1)
+}
+
+@Test @MainActor func largePhotoEditsUseLatestSettingsAndExportOriginalPixels() async throws {
+  let file = scratch("jpg")
+  let output = scratch("png")
+  defer {
+    try? FileManager.default.removeItem(at: file)
+    try? FileManager.default.removeItem(at: output)
+  }
+  let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 4800, height: 1200))
+  try Adjustments().save(image, to: file)
+  let s = Workspace()
+  s.select(file)
+  defer { s.home() }
+  for _ in 0..<150 where s.preview == nil { try await Task.sleep(for: .milliseconds(20)) }
+  let initial = try #require(s.preview)
+  #expect(initial.width == 2048)
+  for i in 0...100 { s.adjustments.brightness = Double(i) / 200 }
+  s.adjustments.turns = 1
+  for _ in 0..<150 where s.preview?.height != 2048 { try await Task.sleep(for: .milliseconds(20)) }
+  #expect(s.preview?.width == 512)
+  s.write(to: output)
+  for _ in 0..<200 where s.job != nil { try await Task.sleep(for: .milliseconds(20)) }
+  #expect(CIImage(contentsOf: output)?.extent.size == CGSize(width: 1200, height: 4800))
+  s.zoom = 3
+  for _ in 0..<200 where s.preview?.height != 4096 { try await Task.sleep(for: .milliseconds(20)) }
+  #expect(s.preview?.height == 4096)
+}
+
+@Test @MainActor func interruptedScrubCannotFreezeClockWhenPlaybackRestarts() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
+  let p = Playback()
+  p.open(movie, autoplay: false)
+  defer { p.stop() }
+  for _ in 0..<100 where !p.ready { try await Task.sleep(for: .milliseconds(50)) }
+  try #require(p.ready)
+  p.seek(12, interactive: true)
+  try await Task.sleep(for: .milliseconds(200))
+  p.play()
+  try await Task.sleep(for: .milliseconds(550))
+  #expect(p.position > 12.15)
+}
