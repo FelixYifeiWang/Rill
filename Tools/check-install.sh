@@ -8,7 +8,8 @@ export RILL_INSTALL_DIR="$root/isolated install"
 app="$RILL_INSTALL_DIR/Rill.app"
 ./install.sh
 test -x "$app/Contents/MacOS/Rill"
-test -s "$app/Contents/Resources/Daybreak.mp4"
+test -s "$app/Contents/Resources/Rill.icns"
+test "$(find "$app/Contents/Resources" -type f ! -name Rill.icns -print -quit)" = ""
 codesign --verify --deep --strict "$app"
 touch "$app/old-build-marker"
 ./install.sh

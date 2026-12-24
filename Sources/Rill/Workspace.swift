@@ -117,20 +117,9 @@ final class Workspace: ObservableObject {
       sidebar = true
     } else {
       files = urls
-      sidebar =
-        urls.count > 1 && !full
-        && !first.path.hasPrefix(Bundle.main.bundlePath + "/Contents/Resources/")
+      sidebar = urls.count > 1 && !full
       select(first)
     }
-  }
-  func sample() {
-    guard let url = Bundle.main.url(forResource: "Daybreak", withExtension: "mp4"),
-      let image = Bundle.main.url(forResource: "Blue Hour", withExtension: "jpg")
-    else {
-      issue = "The sample files are missing."
-      return
-    }
-    accept([url, image], add: false)
   }
   func home() {
     palette = false
@@ -167,7 +156,7 @@ final class Workspace: ObservableObject {
     silent = false
     gain = 0
     format = formats[0]
-    if window != nil && url.deletingLastPathComponent() != Bundle.main.resourceURL {
+    if window != nil {
       NSDocumentController.shared.noteNewRecentDocumentURL(url)
       recent = NSDocumentController.shared.recentDocumentURLs
     }

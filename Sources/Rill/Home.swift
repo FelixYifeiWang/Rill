@@ -108,10 +108,10 @@ struct Home: View {
           center: UnitPoint(x: 0.5 + x * 0.04, y: 0.34), startRadius: 0,
           endRadius: g.size.width * 0.49)
         VStack(spacing: 0) {
-          Button(action: s.sample) {
-            Silk(phase: x).frame(width: 132, height: 132).shadow(
-              color: .indigo.opacity(0.34), radius: 25)
-          }.buttonStyle(.plain).help("Sample").accessibilityLabel("Play sample")
+          Silk(phase: x).frame(width: 132, height: 132).shadow(
+            color: .indigo.opacity(0.34), radius: 25
+          )
+          .accessibilityHidden(true)
           Text("Rill").font(.system(size: 30, weight: .medium)).tracking(-1.15).padding(.top, 13)
           Button(action: { s.palette = true }) {
             HStack(spacing: 13) {
@@ -133,8 +133,7 @@ struct Home: View {
           }.buttonStyle(.plain).help("Commands").padding(.top, 31)
           HStack(spacing: 16) {
             quick("doc", "Open files", "⌘O") { s.openPanel() }
-            quick("folder", "Folder", "⇧⌘O") { s.openPanel(folder: true) }
-            quick("play.circle", "Sample", "") { s.sample() }
+            quick("folder", "Open folder", "⇧⌘O") { s.openPanel(folder: true) }
           }.padding(.top, 16)
         }.offset(y: -10).opacity(s.palette ? 0 : 1)
         VStack {
@@ -180,7 +179,7 @@ struct Home: View {
           Text(shortcut).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
         }
       }.padding(.horizontal, 9)
-    }.buttonStyle(Soft(bare: true)).help(icon == "doc" ? "Open" : title)
+    }.buttonStyle(Soft(bare: true)).help(icon == "doc" ? "Open" : "Folder")
   }
 }
 

@@ -43,20 +43,29 @@ private func scratch(_ ext: String) -> URL {
   #expect(!FileManager.default.fileExists(atPath: destination.path))
 }
 
-// Swift initializes this once, even when several video tests start in parallel.
-let movie: URL = {
-  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent()
+// Small silent input in a per-test temporary file, never shipped with the app.
+func testMovie(container: String = "mp4", codec: String = "libx264") throws -> URL {
+  let url = scratch(container)
   let generator = Process()
-  generator.executableURL = URL(fileURLWithPath: "/bin/bash")
-  generator.arguments = [root.appendingPathComponent("Tools/art.sh").path]
-  do { try generator.run() } catch { fatalError("Cannot start sample renderer: \(error)") }
+  generator.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+  generator.arguments = [
+    "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=navy:s=160x90:r=24", "-t", "36",
+    "-c:v", codec, "-g", "24", url.path,
+  ]
+  try generator.run()
   generator.waitUntilExit()
-  precondition(generator.terminationStatus == 0, "Sample renderer failed. Check FFmpeg and clang.")
-  return root.appendingPathComponent(".build/Examples/Daybreak.mp4")
-}()
+  guard generator.terminationStatus == 0 else {
+    if FileManager.default.fileExists(atPath: url.path) {
+      try FileManager.default.removeItem(at: url)
+    }
+    throw Problem("Cannot generate test video")
+  }
+  return url
+}
 
 @Test func exportSelectedVideo() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
   var cut = Cut(duration: 36)
   cut.moveStart(to: 8)
   cut.moveEnd(to: 9.25)
@@ -69,6 +78,8 @@ let movie: URL = {
 }
 
 @Test @MainActor func actualPlayerSeeksFromPausedAndPlaying() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
   let player = Playback()
   player.open(movie, autoplay: false)
   defer { player.stop() }
@@ -88,6 +99,8 @@ let movie: URL = {
 }
 
 @Test @MainActor func playbackSupportsBothEndsOfSpeedRange() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
   #expect(Directive("0.1x") == .rate(0.1))
   #expect(Directive("20×") == .rate(20))
   #expect(Directive("20.1x") == nil && Directive("0.09x") == nil)
@@ -108,6 +121,8 @@ let movie: URL = {
 }
 
 @Test @MainActor func interruptedClipResumesInAnotherPlayer() async throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
   let suite = "rill-test-" + UUID().uuidString
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }

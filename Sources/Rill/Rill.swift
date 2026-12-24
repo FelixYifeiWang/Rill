@@ -200,7 +200,6 @@ import SwiftUI
     command(play, "Next File", String(UnicodeScalar(NSRightArrowFunctionKey)!), 12)
     let help = menu("Help")
     command(help, "Keyboard Shortcuts", "/", 13)
-    command(help, "Play Sample", "", 14)
     NSApp.mainMenu = main
   }
   @objc func performItem(_ item: NSMenuItem) {
@@ -220,7 +219,6 @@ import SwiftUI
     case 11: space.move(-1)
     case 12: space.move(1)
     case 13: space.shortcuts = true
-    case 14: space.sample()
     case 15: space.palette.toggle()
     default: break
     }

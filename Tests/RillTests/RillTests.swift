@@ -58,7 +58,9 @@ import Testing
   #expect(Workspace.interval(shift: true, option: false) == 30)
   #expect(Workspace.interval(shift: false, option: true) == 1)
 }
-@Test @MainActor func queueCanReturnHomeWithoutDeletingFiles() {
+@Test @MainActor func queueCanReturnHomeWithoutDeletingFiles() throws {
+  let movie = try testMovie()
+  defer { try? FileManager.default.removeItem(at: movie) }
   let space = Workspace()
   space.accept([movie, movie], add: false)
   #expect(space.files == [movie.standardizedFileURL])
@@ -108,4 +110,8 @@ import Testing
   let rect = FloatingLayout.frame(video: CGSize(width: 720, height: 1280), screen: screen)
   #expect(screen.contains(rect) && rect.height <= 345)
   #expect(abs(rect.width / rect.height - CGFloat(9.0 / 16)) < 0.01)
+}
+
+@Test @MainActor func commandPaletteHasNoDemoActions() {
+  #expect(Workspace().commands("sample").isEmpty)
 }

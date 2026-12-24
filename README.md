@@ -30,7 +30,7 @@ git clone https://github.com/FelixYifeiWang/Rill.git &&
   open "$HOME/Applications/Rill.app"
 ```
 
-Choose **Sample** in the window to test playback without opening personal files. Press Space to pause, then Right to jump five seconds. Press P for Picture in Picture or ⌘K for commands.
+Drop a local video into the window to test playback. Press Space to pause, then Right to jump five seconds. Press P for Picture in Picture or ⌘K for commands.
 
 ### Updating an existing installation
 
@@ -53,7 +53,7 @@ The installer checks the existing bundle identifier, stages the replacement, ver
 ```bash
 app="$HOME/Applications/Rill.app"
 test -x "$app/Contents/MacOS/Rill" &&
-  test -s "$app/Contents/Resources/Daybreak.mp4" &&
+  test -s "$app/Contents/Resources/Rill.icns" &&
   codesign --verify --deep --strict --verbose=2 "$app" &&
   plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
 ```
@@ -69,7 +69,7 @@ swift test -c release
 
 Run `./Tools/check-install.sh` to test a fresh install, an update and protection of an unrelated directory in a temporary location. It cleans up its own test copies.
 
-The app bundle is at `.build/Rill.app`. The code signature is ad hoc for local use. Tests use an existing macOS system sound without playing it. The first build or test run renders the sample clip and photo locally with `bash Tools/art.sh` and caches them under `.build/Examples`. No sample download is needed.
+The app bundle is at `.build/Rill.app`. The code signature is ad hoc for local use. Tests use an existing macOS system sound without playing it. Tests create small temporary video files and remove them automatically. No media is bundled with Rill.
 
 ## Using Rill
 

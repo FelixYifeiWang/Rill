@@ -20,10 +20,16 @@ func paint(_ size: Int) throws -> Data {
   mask.fill()
   g.restoreGState()
   mask.addClip()
-  NSGradient(
-    starting: NSColor(srgbRed: 0.13, green: 0.11, blue: 0.21, alpha: 1),
-    ending: NSColor(srgbRed: 0.048, green: 0.045, blue: 0.070, alpha: 1))!.draw(
-      in: rect, angle: -65)
+  // Flat, even rows keep the subtle gradient compressible without dithering.
+  g.saveGState()
+  g.setShouldAntialias(false)
+  for row in 0..<size {
+    let t = CGFloat(row) / CGFloat(size)
+    g.setFillColor(
+      red: 0.048 + 0.082 * t, green: 0.045 + 0.065 * t, blue: 0.07 + 0.14 * t, alpha: 1)
+    g.fill(CGRect(x: 0, y: t * 1024, width: 1024, height: 1024 / CGFloat(size)))
+  }
+  g.restoreGState()
   for i in 0..<46 {
     g.saveGState()
     g.translateBy(x: 498, y: 512)

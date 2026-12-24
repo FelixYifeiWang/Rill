@@ -134,7 +134,6 @@ extension Workspace {
     }
     items.append(ActionItem("doc.badge.plus", "Open files", "⌘ O") { self.openPanel() })
     items.append(ActionItem("folder", "Open folder", "⇧ ⌘ O") { self.openPanel(folder: true) })
-    items.append(ActionItem("play.circle", "Play sample") { self.sample() })
     items.append(ActionItem("keyboard", "Keyboard shortcuts", "⌘ /") { self.shortcuts = true })
     if player.ready {
       items.append(
