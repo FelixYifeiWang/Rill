@@ -10,12 +10,25 @@ import SwiftUI
     spaceCheck?.cancel()
     spaceCheck = Task {
       try? await Task.sleep(for: .milliseconds(180))
-      if !Task.isCancelled { space.spaceChanged() }
+      if !Task.isCancelled {
+        space.spaceChanged()
+        space.updateCursor()
+      }
     }
   }
   func windowDidChangeOcclusionState(_ notification: Notification) { changedSpace(notification) }
+  func windowDidResignKey(_ notification: Notification) {
+    space.restoreCursor()
+    space.pointerDown = false
+    space.hoveringHeader = false
+    space.hoveringTransport = false
+  }
+  func windowDidBecomeKey(_ notification: Notification) { space.updateCursor() }
+  func applicationWillResignActive(_ notification: Notification) { space.restoreCursor() }
+  func applicationDidBecomeActive(_ notification: Notification) { space.updateCursor() }
   func windowWillExitFullScreen(_ notification: Notification) {
     space.full = false
+    space.restoreCursor()
     space.spaceChanged()
   }
   static func main() {
@@ -58,13 +71,31 @@ import SwiftUI
       name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .mouseMoved, .leftMouseDown]) {
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [
+      .keyDown, .mouseMoved, .leftMouseDown, .leftMouseUp,
+    ]) {
       [weak self] event in
-      guard let self, self.window.isKeyWindow, self.window.attachedSheet == nil,
+      guard let self else { return event }
+      if event.type == .leftMouseUp {
+        self.space.pointerDown = false
+        return event
+      }
+      guard self.window.isKeyWindow, self.window.attachedSheet == nil,
         NSApp.modalWindow == nil
       else { return event }
       if event.type != .keyDown {
-        if self.space.immersive { self.space.wake() }
+        if event.window === self.window && self.space.immersive {
+          if event.type == .leftMouseDown {
+            self.space.pointerDown = true
+          } else {
+            // AppKit controls can consume mouse-up in their own tracking loop.
+            if self.space.pointerDown && NSEvent.pressedMouseButtons & 1 == 0 {
+              self.space.pointerDown = false
+            } else {
+              self.space.wake()
+            }
+          }
+        }
         return event
       }
       return self.key(event) ? nil : event
@@ -76,13 +107,14 @@ import SwiftUI
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   func applicationWillTerminate(_ notification: Notification) {
+    space.restoreCursor()
     space.job?.cancel()
     space.player.stop()
   }
   func windowDidEnterFullScreen(_ notification: Notification) {
     space.full = true
     if space.kind == .video { space.sidebar = false }
-    space.wake()
+    space.playbackChanged()
   }
   func windowDidExitFullScreen(_ notification: Notification) {
     space.full = false

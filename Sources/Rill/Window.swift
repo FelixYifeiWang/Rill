@@ -4,7 +4,7 @@ struct WindowContent: View {
   @ObservedObject var s: Workspace
   @ObservedObject var p: Playback
   @LocalState private var targeted = false
-  var hidden: Bool { s.immersive && s.idle && p.playing && !s.palette }
+  var hidden: Bool { s.controlsHidden }
   var body: some View {
     ZStack {
       Color.base
@@ -69,8 +69,11 @@ struct WindowContent: View {
       s.menuTracking = false
     }
     .onChange(of: hidden, initial: true) { _, value in p.controlsHidden = value }
-    .onChange(of: p.floating) { _, _ in s.wake() }
-    .onChange(of: p.playing) { _, _ in s.wake() }
+    .onChange(of: s.immersive) { _, _ in s.playbackChanged() }
+    .onChange(of: p.playing) { _, _ in s.playbackChanged() }
+    .onChange(of: s.shortcuts) { _, _ in s.wake() }
+    .onChange(of: s.issue) { _, _ in s.wake() }
+    .onDisappear { s.restoreCursor() }
   }
   var workspace: some View {
     ZStack {
@@ -82,6 +85,8 @@ struct WindowContent: View {
           } else if p.ready && !hidden {
             Transport(s: s, p: p)
               .frame(maxWidth: p.trimming ? .infinity : 660)
+              .onHover { s.hoveringTransport = $0 }
+              .onDisappear { s.hoveringTransport = false }
               .padding(.horizontal, p.trimming ? 0 : 18)
               .padding(.bottom, p.trimming ? 0 : 21)
               .transition(.opacity.combined(with: .offset(y: 10)))
@@ -163,6 +168,8 @@ struct WindowContent: View {
             Color.base
           }
         }
+        .onHover { s.hoveringHeader = $0 }
+        .onDisappear { s.hoveringHeader = false }
         .opacity(hidden ? 0 : 1).allowsHitTesting(!hidden)
         Spacer()
       }

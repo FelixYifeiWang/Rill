@@ -51,6 +51,10 @@ final class Workspace: ObservableObject {
   @Published var full = false
   @Published var idle = false
   var menuTracking = false { didSet { wake() } }
+  var hoveringTransport = false { didSet { if oldValue != hoveringTransport { wake() } } }
+  var hoveringHeader = false { didSet { if oldValue != hoveringHeader { wake() } } }
+  var pointerDown = false { didSet { if oldValue != pointerDown { wake() } } }
+  private var cursorSuppressed = false
   private var hideHUD: Task<Void, Never>?
   private var hideChrome: Task<Void, Never>?
   private var drawing: Task<Void, Never>?
@@ -82,15 +86,58 @@ final class Workspace: ObservableObject {
       if !Task.isCancelled { hud = "" }
     }
   }
-  private var hideAt = ContinuousClock.now
-  func wake() {
-    if idle { idle = false }
-    guard immersive && !menuTracking else {
-      hideChrome?.cancel()
-      hideChrome = nil
+  private var canHideControls: Bool {
+    immersive && player.playing && !menuTracking && !palette && !shortcuts && issue == nil
+      && !hoveringHeader && !hoveringTransport && !pointerDown
+  }
+  var controlsHidden: Bool { idle && canHideControls }
+  var wantsHiddenCursor: Bool { full && controlsHidden }
+
+  // NSCursor is app-wide. Only the active video window may suppress it.
+  func updateCursor() {
+    guard wantsHiddenCursor, let window, window.isKeyWindow, window.isOnActiveSpace,
+      NSApp.isActive, window.attachedSheet == nil, NSApp.modalWindow == nil,
+      window.frame.contains(NSEvent.mouseLocation)
+    else {
+      restoreCursor()
       return
     }
-    hideAt = .now + .seconds(2.4)
+    if !cursorSuppressed {
+      NSCursor.setHiddenUntilMouseMoves(true)
+      cursorSuppressed = true
+    }
+  }
+
+  func restoreCursor() {
+    guard cursorSuppressed else { return }
+    NSCursor.setHiddenUntilMouseMoves(false)
+    cursorSuppressed = false
+  }
+
+  private func cancelHide() {
+    hideChrome?.cancel()
+    hideChrome = nil
+  }
+
+  func playbackChanged() {
+    cancelHide()
+    if full && canHideControls {
+      if !idle { idle = true }
+      updateCursor()
+    } else {
+      wake()
+    }
+  }
+
+  private var hideAt = ContinuousClock.now
+  func wake() {
+    restoreCursor()
+    if idle { idle = false }
+    guard canHideControls else {
+      cancelHide()
+      return
+    }
+    hideAt = .now + (full ? .milliseconds(250) : .milliseconds(2400))
     guard hideChrome == nil else { return }
     hideChrome = Task {
       while hideAt > .now {
@@ -98,7 +145,10 @@ final class Workspace: ObservableObject {
       }
       guard !Task.isCancelled else { return }
       hideChrome = nil
-      if immersive && player.playing && !menuTracking { idle = true }
+      if canHideControls {
+        idle = true
+        updateCursor()
+      }
     }
   }
   func openPanel(folder: Bool = false, add: Bool = false) {
@@ -138,6 +188,7 @@ final class Workspace: ObservableObject {
     }
   }
   func home() {
+    restoreCursor()
     palette = false
     saved = nil
     scan?.cancel()
@@ -157,6 +208,7 @@ final class Workspace: ObservableObject {
     window?.title = "Rill"
   }
   func select(_ url: URL) {
+    restoreCursor()
     loading?.cancel()
     upgrading = false
     drawing?.cancel()
