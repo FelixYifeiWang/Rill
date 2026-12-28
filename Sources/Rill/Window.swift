@@ -4,6 +4,8 @@ struct WindowContent: View {
   @ObservedObject var s: Workspace
   @ObservedObject var p: Playback
   @LocalState private var targeted = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: OverlayMotion { OverlayMotion(reduced: reduceMotion) }
   var hidden: Bool { s.controlsHidden }
   var body: some View {
     ZStack {
@@ -11,7 +13,7 @@ struct WindowContent: View {
       if s.current == nil { Home(s: s) } else { workspace }
       if s.palette {
         Color.black.opacity(0.46).ignoresSafeArea().onTapGesture { s.palette = false }
-        Palette(s: s).transition(.opacity.combined(with: .scale(scale: 0.98)))
+        Palette(s: s).transition(.opacity.combined(with: .scale(scale: motion.paletteScale)))
       }
       if targeted {
         RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.66)).overlay(
@@ -47,7 +49,7 @@ struct WindowContent: View {
       }
     }
     .ignoresSafeArea()
-    .animation(.easeOut(duration: 0.13), value: s.palette)
+    .animation(motion.fade(visible: s.palette), value: s.palette)
     .foregroundStyle(Color.white).tint(Color.ember).preferredColorScheme(.dark)
     .sheet(isPresented: $s.shortcuts) { Guide() }
     .alert("Rill", isPresented: Binding(get: { s.issue != nil }, set: { _ in s.issue = nil })) {
@@ -82,14 +84,14 @@ struct WindowContent: View {
           Stage(s: s, p: p).padding(.bottom, bottom)
           if s.kind == .image {
             photoBar
-          } else if p.ready && !hidden {
+          } else if p.ready {
             Transport(s: s, p: p)
               .frame(maxWidth: p.trimming ? .infinity : 660)
               .onHover { s.hoveringTransport = $0 }
               .onDisappear { s.hoveringTransport = false }
               .padding(.horizontal, p.trimming ? 0 : 18)
               .padding(.bottom, p.trimming ? 0 : 21)
-              .transition(.opacity.combined(with: .offset(y: 10)))
+              .playbackOverlay(hidden: hidden, motion: motion)
           }
         }
         if s.editing && s.kind == .image {
@@ -170,10 +172,10 @@ struct WindowContent: View {
         }
         .onHover { s.hoveringHeader = $0 }
         .onDisappear { s.hoveringHeader = false }
-        .opacity(hidden ? 0 : 1).allowsHitTesting(!hidden)
+        .playbackOverlay(hidden: hidden, motion: motion)
         Spacer()
       }
-    }.animation(.easeOut(duration: 0.19), value: hidden)
+    }
   }
   var bottom: CGFloat {
     if s.kind == .image { return 55 }

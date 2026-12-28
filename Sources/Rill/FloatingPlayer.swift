@@ -37,6 +37,17 @@ final class FloatingPlayer: NSPanel {
     contentView = host
     setFrame(frame, display: true)
   }
+
+  func present() {
+    let motion = OverlayMotion(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    alphaValue = 0
+    orderFrontRegardless()
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = motion.reveal
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      animator().alphaValue = 1
+    }
+  }
 }
 
 private struct FloatingVideo: NSViewRepresentable {
@@ -56,12 +67,15 @@ private struct FloatingVideo: NSViewRepresentable {
 
 private struct FloatingControls: View {
   @ObservedObject var p: Playback
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: OverlayMotion { OverlayMotion(reduced: reduceMotion) }
   @LocalState var hovered = false
+  private var controlsVisible: Bool { hovered || !p.playing }
   var body: some View {
     ZStack {
       Color.black
       FloatingVideo(av: p.av)
-      if hovered || !p.playing {
+      if controlsVisible {
         LinearGradient(
           colors: [.black.opacity(0.55), .clear, .black.opacity(0.55)], startPoint: .top,
           endPoint: .bottom
@@ -89,6 +103,7 @@ private struct FloatingControls: View {
       RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.18), lineWidth: 1)
         .allowsHitTesting(false)
     )
-    .onHover { hovered = $0 }.animation(.easeOut(duration: 0.14), value: hovered)
+    .onHover { hovered = $0 }.animation(
+      motion.fade(visible: controlsVisible), value: controlsVisible)
   }
 }

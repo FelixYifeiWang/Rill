@@ -187,10 +187,15 @@ struct Stage: View {
           Button("Open Another File") { s.openPanel() }.buttonStyle(Soft()).help("Open")
         }
       }
-      if !s.hud.isEmpty {
-        Text(s.hud).monospacedDigit().padding(12).background(.black.opacity(0.76), in: Capsule())
-          .allowsHitTesting(false)
+      ZStack {
+        if !s.hud.isEmpty {
+          Text(s.hud).monospacedDigit().padding(12).background(.black.opacity(0.76), in: Capsule())
+            .transition(.opacity)
+        }
       }
+      .allowsHitTesting(false)
+      .animation(
+        OverlayMotion(reduced: reduceMotion).fade(visible: !s.hud.isEmpty), value: s.hud.isEmpty)
     }.clipped()
   }
 }

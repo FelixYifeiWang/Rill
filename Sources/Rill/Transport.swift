@@ -6,6 +6,8 @@ struct Scrubber: View {
   @LocalState private var handleOrigin: Double?
   @ObservedObject var p: Playback
   @ObservedObject var s: Workspace
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: OverlayMotion { OverlayMotion(reduced: reduceMotion) }
   @LocalState private var hover: CGFloat?
   @LocalState private var resume = false
   @LocalState private var dragging = false
@@ -62,6 +64,7 @@ struct Scrubber: View {
           handle(left: false, x: b, w: w, d: d)
         }
       }.frame(height: g.size.height).coordinateSpace(name: "track")
+        .animation(motion.fade(visible: hover != nil), value: hover != nil)
         .onContinuousHover { phase in
           switch phase {
           case .active(let loc): hover = loc.x
@@ -295,6 +298,8 @@ final class FramePreview: ObservableObject {
 }
 
 private struct StillFrame: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: OverlayMotion { OverlayMotion(reduced: reduceMotion) }
   @StateObject private var frames: FramePreview
   let second: Int
   init(asset: AVAsset, second: Int) {
@@ -305,7 +310,8 @@ private struct StillFrame: View {
     ZStack {
       Color.black
       if let frame = frames.image { Image(decorative: frame, scale: 1).resizable().scaledToFit() }
-    }.onChange(of: second, initial: true) { _, time in frames.request(time) }
+    }.animation(motion.fade(visible: frames.image != nil), value: frames.image != nil)
+      .onChange(of: second, initial: true) { _, time in frames.request(time) }
       .onDisappear { frames.cancel() }
   }
 }

@@ -80,3 +80,23 @@ import Testing
   s.playbackChanged()
   #expect(!s.controlsHidden && !s.wantsHiddenCursor)
 }
+
+@Test func overlayMotionRespectsReducedMotionAndFastReveal() {
+  let motion = OverlayMotion(reduced: false)
+  #expect(motion.reveal < motion.dismiss)
+  #expect(motion.dismiss <= 0.16)
+  let reduced = OverlayMotion(reduced: true)
+  #expect(reduced.reveal <= 0.1)
+  #expect(reduced.dismiss <= 0.1)
+  #expect(reduced.paletteScale == 1)
+}
+
+@Test @MainActor func shortcutsShowFeedbackWithoutRevealingFullscreenControls() {
+  let s = playingVideo()
+  s.full = true
+  s.playbackChanged()
+  s.show("+5s")
+  #expect(!s.hud.isEmpty && s.controlsHidden && s.wantsHiddenCursor)
+  s.shortcuts = true
+  #expect(!s.controlsHidden && !s.wantsHiddenCursor)
+}

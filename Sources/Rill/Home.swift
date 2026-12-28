@@ -9,6 +9,9 @@ extension Color {
 }
 
 struct Soft: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var motion: OverlayMotion { OverlayMotion(reduced: reduceMotion) }
+
   var primary = false
   var bare = false
   var size: CGFloat = 32
@@ -24,6 +27,7 @@ struct Soft: ButtonStyle {
       .clipShape(RoundedRectangle(cornerRadius: size * 0.28))
       .contentShape(Rectangle())
       .opacity(configuration.isPressed ? 0.65 : 1)
+      .animation(motion.fade(visible: hovered), value: hovered)
       .onHover { hovered = $0 }
   }
 }

@@ -104,7 +104,7 @@ final class Playback: NSObject, ObservableObject,
       let panel = FloatingPlayer(player: self, screen: screen)
       automaticPanel = panel
       floating = true
-      panel.orderFrontRegardless()
+      panel.present()
     } else if let panel = automaticPanel {
       automaticPanel = nil
       panel.orderOut(nil)
