@@ -1,6 +1,6 @@
 # Rill for macOS
 
-A 1.54 MB Mac app for video, audio, photos and direct media links.
+A 1.56 MB Mac app for video, audio, photos and direct media links.
 
 **[Download Rill for Mac](https://github.com/FelixYifeiWang/Rill/releases/latest/download/Rill-Mac.zip)** · Apple silicon · macOS 15 or later · [Release notes](https://github.com/FelixYifeiWang/Rill/releases/latest)
 
@@ -123,6 +123,8 @@ A folder adds its top-level media in natural filename order. Dropping files duri
 | Return home / keyboard shortcuts | ⇧⌘H / ⌘/ |
 
 **Command palette** — Press ⌘K while a file plays. Enter a time like `1:20`, a relative jump like `-15`, an exact rate like `1.35x`, or a selection like `trim 5-12`. Press Return to apply. Rates span 0.1× through 20×. Very fast playback can skip frames or silence audio. Hover the seek bar for a video preview.
+
+**Full screen** — Press F to enter. When a video plays, the controls fade immediately and the pointer hides. Move the mouse to reveal both. The controls stay visible while you hover over them, drag a slider, use a menu or pause. After you stop moving over the video, they fade again after a quarter second.
 
 **Picture in Picture** — P toggles the native floating window. When you leave a playing full-screen video for another desktop, Rill opens a resizable mini player about a third of the screen wide. It closes automatically when you return. Hover to pause, skip, close or return. Manually opened PiP windows stay open. The ellipsis menu lets you disable automatic switching. macOS controls PiP availability.
 
