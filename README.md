@@ -1,6 +1,6 @@
 # Rill for macOS
 
-A 1.56 MB Mac app for video, audio, photos and direct media links.
+A 1.59 MB Mac app for video, audio, photos and direct media links.
 
 **[Download Rill for Mac](https://github.com/FelixYifeiWang/Rill/releases/latest/download/Rill-Mac.zip)** · Apple silicon · macOS 15 or later · [Release notes](https://github.com/FelixYifeiWang/Rill/releases/latest)
 
@@ -126,7 +126,11 @@ A folder adds its top-level media in natural filename order. Dropping files duri
 
 **Full screen** — Press F to enter. When a video plays, the controls fade immediately and the pointer hides. Move the mouse to reveal both. The controls stay visible while you hover over them, drag a slider, use a menu or pause. After you stop moving over the video, they fade again after a quarter second.
 
-**Picture in Picture** — P toggles the native floating window. When you leave a playing full-screen video for another desktop, Rill opens a resizable mini player about a third of the screen wide. It closes automatically when you return. Hover to pause, skip, close or return. Manually opened PiP windows stay open. The ellipsis menu lets you disable automatic switching. macOS controls PiP availability.
+**Move the play bar** — Drag the small grip underneath Play or any empty space on the bar. Double-click the grip to put it back at the bottom center. The timeline preview moves below the bar when you drag it near the top.
+
+**Picture in Picture** — Press P to open or close the floating player. Swipe away from a playing full-screen video and Rill opens the same player automatically. Swipe back to return the video to its original window. PiP stays open if you started it manually. You can disable automatic switching in the ellipsis menu.
+
+Widescreen video starts at half the available screen width. Drag any edge or corner to resize. Drag the video near a screen edge to snap into place, then slide along that edge or pull away to detach. Rill remembers the size, position and display you choose, even after you quit. Hover to pause, skip, close or return.
 
 **Trim** a clip by dragging the ends or setting the start and end at the playhead. Play to preview the range. Export video to H.264 MP4 with optional audio removal, or select M4A to extract audio. Export audio to AAC in M4A or 16-bit WAV. Gain and audio removal apply on export. Video exports use the first video and audio tracks, without subtitles. Use the track menu during playback for available embedded tracks.
 
@@ -150,6 +154,6 @@ Run `./Tools/benchmark.sh` from the checkout to time local playback, seeking, MK
 
 - [Apple video playback guidance](https://developer.apple.com/design/human-interface-guidelines/playing-video) informed immediate playback, Space and accessible controls.
 - [QuickTime shortcuts](https://support.apple.com/en-is/guide/quicktime-player/qtpa4808515d/mac) assign arrows to individual frames. Rill reserves arrows for jumps and moves frame controls to punctuation.
-- [IINA](https://iina.io/) informed the collapsible queue, native Picture in Picture and subtitle controls.
+- [IINA](https://iina.io/) informed the collapsible queue, Picture in Picture and subtitle controls.
 - [Preview](https://support.apple.com/guide/preview/crop-resize-or-rotate-an-image-prvw2015/mac) informed photo cropping and rotation.
 - [FFmpeg documentation](https://ffmpeg.org/ffmpeg.html) describes the stream selection and encoding used for exports.
