@@ -85,13 +85,7 @@ struct WindowContent: View {
           if s.kind == .image {
             photoBar
           } else if p.ready {
-            Transport(s: s, p: p)
-              .frame(maxWidth: p.trimming ? .infinity : 660)
-              .onHover { s.hoveringTransport = $0 }
-              .onDisappear { s.hoveringTransport = false }
-              .padding(.horizontal, p.trimming ? 0 : 18)
-              .padding(.bottom, p.trimming ? 0 : 21)
-              .playbackOverlay(hidden: hidden, motion: motion)
+            MovableTransport(s: s, p: p, motion: motion)
           }
         }
         if s.editing && s.kind == .image {

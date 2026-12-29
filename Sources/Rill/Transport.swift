@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Scrubber: View {
   let position: Double
+  let previewBelow: Bool
   @LocalState private var handleOrigin: Double?
   @ObservedObject var p: Playback
   @ObservedObject var s: Workspace
@@ -42,7 +43,8 @@ struct Scrubber: View {
             .black.opacity(0.88), in: RoundedRectangle(cornerRadius: 9)
           )
           .offset(
-            x: min(w - (thumb ? 140 : 70), max(0, hover - (thumb ? 70 : 35))), y: thumb ? -76 : -31
+            x: min(w - (thumb ? 140 : 70), max(0, hover - (thumb ? 70 : 35))),
+            y: previewBelow ? (thumb ? 119 : 82) : (thumb ? -76 : -31)
           ).allowsHitTesting(false)
         }
         Color.clear.contentShape(Rectangle())
@@ -104,6 +106,8 @@ struct Scrubber: View {
 struct Transport: View {
   @ObservedObject var s: Workspace
   @ObservedObject var p: Playback
+  let previewBelow: Bool
+  let move: (BarHandle.Action) -> Void
   var body: some View {
     VStack(spacing: p.trimming ? 6 : 0) {
       if p.trimming {
@@ -117,7 +121,7 @@ struct Transport: View {
             "End")
         }.buttonStyle(Soft()).monospacedDigit()
       }
-      TimelineBar(playhead: p.playhead, p: p, s: s)
+      TimelineBar(playhead: p.playhead, p: p, s: s, previewBelow: previewBelow)
       HStack(spacing: 2) {
         HStack(spacing: 4) {
           Tool(
@@ -208,6 +212,11 @@ struct Transport: View {
           RoundedRectangle(cornerRadius: 21).fill(Color.black.opacity(0.44))
             .overlay(
               RoundedRectangle(cornerRadius: 21).stroke(.white.opacity(0.16), lineWidth: 0.8))
+          BarHandle(move: move).help("Move")
+            .overlay(alignment: .bottom) {
+              Capsule().fill(.white.opacity(0.34)).frame(width: 28, height: 3)
+                .padding(.bottom, 4).allowsHitTesting(false)
+            }
         }
       }.shadow(color: .black.opacity(0.24), radius: 14, y: 6)
   }
@@ -224,10 +233,11 @@ private struct TimelineBar: View {
   @ObservedObject var playhead: Playhead
   @ObservedObject var p: Playback
   let s: Workspace
+  let previewBelow: Bool
   var body: some View {
     HStack(spacing: 12) {
       Text(stamp(playhead.seconds, precise: p.trimming))
-      Scrubber(position: playhead.seconds, p: p, s: s)
+      Scrubber(position: playhead.seconds, previewBelow: previewBelow, p: p, s: s)
       Text(stamp(p.cut.duration, precise: p.trimming))
     }.font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Color.ash)
   }
