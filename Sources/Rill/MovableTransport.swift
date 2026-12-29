@@ -79,19 +79,22 @@ struct BarHandle: NSViewRepresentable {
     private var down: CGPoint?
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    override func resetCursorRects() {
+      // Don't show a grab cursor over the timeline, volume slider or buttons.
+      addCursorRect(CGRect(x: 0, y: 0, width: bounds.width, height: 11), cursor: .openHand)
+    }
     override func mouseDown(with event: NSEvent) {
       if event.clickCount == 2 {
         move?(.reset)
         return
       }
-      down = NSEvent.mouseLocation
+      down = event.locationInWindow
       NSCursor.closedHand.set()
       move?(.begin)
     }
     override func mouseDragged(with event: NSEvent) {
       guard let down else { return }
-      let pt = NSEvent.mouseLocation
+      let pt = event.locationInWindow
       move?(.drag(CGSize(width: pt.x - down.x, height: down.y - pt.y)))
     }
     override func mouseUp(with event: NSEvent) {

@@ -1,13 +1,33 @@
 import AVKit
 import SwiftUI
 
+extension NSScreen {
+  fileprivate var displayID: UInt32 {
+    (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+  }
+}
+
 @MainActor
 final class FloatingPlayer: NSPanel {
-  init(player: Playback, screen: NSScreen) {
+  let automatic: Bool
+  private let defaults: UserDefaults
+  private struct Drag {
+    let start: CGPoint
+    let frame: CGRect
+    let edge: FloatingLayout.Edge?
+  }
+  private var drag: Drag?
+
+  init(player: Playback, screen: NSScreen, automatic: Bool, defaults: UserDefaults = .standard) {
+    self.automatic = automatic
+    self.defaults = defaults
+    let saved = FloatingPlacement.load(from: defaults)
+    let display = NSScreen.screens.first { $0.displayID == saved?.displayID } ?? screen
     let frame = FloatingLayout.frame(
-      video: player.av.currentItem?.presentationSize ?? .zero, screen: screen.visibleFrame)
+      video: player.av.currentItem?.presentationSize ?? .zero, screen: display.visibleFrame,
+      saved: saved)
     super.init(
-      contentRect: frame, styleMask: [.borderless, .nonactivatingPanel, .resizable],
+      contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
       backing: .buffered, defer: false)
     title = "Rill — Picture in Picture"
     isFloatingPanel = true
@@ -15,17 +35,81 @@ final class FloatingPlayer: NSPanel {
     isReleasedWhenClosed = false
     level = .floating
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-    isMovableByWindowBackground = true
+    isMovableByWindowBackground = false
     isOpaque = false
     backgroundColor = .clear
     hasShadow = true
     acceptsMouseMovedEvents = true
-    contentAspectRatio = frame.size
-    contentMinSize = CGSize(width: frame.width * 0.5, height: frame.height * 0.5)
     let host = NSHostingView(rootView: FloatingControls(p: player))
     host.sizingOptions = []
     contentView = host
     setFrame(frame, display: true)
+  }
+
+  fileprivate func beginDrag(_ event: NSEvent, edge: FloatingLayout.Edge? = nil) {
+    drag = Drag(start: convertPoint(toScreen: event.locationInWindow), frame: frame, edge: edge)
+    if let edge { cursor(edge).set() } else { NSCursor.closedHand.set() }
+  }
+
+  private func cursor(_ edge: FloatingLayout.Edge) -> NSCursor {
+    .frameResize(position: edge, directions: .all)
+  }
+
+  private func edge(at event: NSEvent) -> FloatingLayout.Edge? {
+    let bounds = CGRect(origin: .zero, size: frame.size)
+    guard bounds.contains(event.locationInWindow) else { return nil }
+    return FloatingLayout.edge(at: event.locationInWindow, in: bounds)
+  }
+
+  private func updateDrag(_ pointer: CGPoint, _ drag: Drag) {
+    let delta = CGSize(width: pointer.x - drag.start.x, height: pointer.y - drag.start.y)
+    let proposed: CGRect
+    if let edge = drag.edge {
+      guard let screen else { return }
+      proposed = FloatingLayout.resized(
+        drag.frame, by: delta, edge: edge, screen: screen.visibleFrame)
+    } else {
+      guard let display = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? screen
+      else { return }
+      proposed = FloatingLayout.moved(
+        drag.frame.offsetBy(dx: delta.width, dy: delta.height), screen: display.visibleFrame,
+        previous: frame)
+    }
+    if proposed != frame { setFrame(proposed, display: true) }
+  }
+
+  // Capture the perimeter before the hosting view. Only unhandled video clicks
+  // start a move so the overlay buttons retain their normal click behavior.
+  override func sendEvent(_ event: NSEvent) {
+    switch event.type {
+    case .leftMouseDown:
+      if let edge = edge(at: event) {
+        beginDrag(event, edge: edge)
+        return
+      }
+    case .leftMouseDragged:
+      if let drag {
+        updateDrag(convertPoint(toScreen: event.locationInWindow), drag)
+        return
+      }
+    case .leftMouseUp:
+      if let drag {
+        self.drag = nil
+        (edge(at: event).map(cursor) ?? .arrow).set()
+        if let screen, frame != drag.frame {
+          FloatingPlacement(frame: frame, screen: screen.visibleFrame, displayID: screen.displayID)
+            .save(in: defaults)
+        }
+        return
+      }
+    default: break
+    }
+    super.sendEvent(event)
+    if drag == nil,
+      event.type == .mouseMoved || event.type == .cursorUpdate || event.type == .mouseEntered
+    {
+      (edge(at: event).map(cursor) ?? .arrow).set()
+    }
   }
 
   func present() {
@@ -44,6 +128,12 @@ private struct FloatingVideo: NSViewRepresentable {
   let av: AVPlayer
   func makeNSView(context: Context) -> NSView {
     let view = DragSurface()
+    view.addTrackingArea(
+      NSTrackingArea(
+        rect: .zero,
+        options: [
+          .activeAlways, .inVisibleRect, .cursorUpdate, .mouseMoved, .mouseEnteredAndExited,
+        ], owner: view, userInfo: nil))
     view.layer = AVPlayerLayer(player: av)
     view.wantsLayer = true
     return view
@@ -51,7 +141,9 @@ private struct FloatingVideo: NSViewRepresentable {
   func updateNSView(_ nsView: NSView, context: Context) {}
   final class DragSurface: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) { (window as? FloatingPlayer)?.beginDrag(event) }
+    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
   }
 }
 
@@ -74,7 +166,7 @@ private struct FloatingControls: View {
           HStack {
             Tool("xmark", "Close") {
               p.pause()
-              p.automaticPiP(false)
+              p.closePiP()
             }
             Spacer()
             Tool("pip.exit", "Return") { p.restoreWindow() }
@@ -87,7 +179,7 @@ private struct FloatingControls: View {
             }
             Tool("goforward.5", "Forward") { p.jump(5) }
           }
-        }.padding(8)
+        }.padding(12)
       }
     }.clipShape(RoundedRectangle(cornerRadius: 14)).overlay(
       RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.18), lineWidth: 1)

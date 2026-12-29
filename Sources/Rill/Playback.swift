@@ -8,9 +8,7 @@ final class Playhead: ObservableObject {
 }
 
 @MainActor
-final class Playback: NSObject, ObservableObject,
-  @preconcurrency AVPictureInPictureControllerDelegate
-{
+final class Playback: NSObject, ObservableObject {
   private var engine: AVPlayer?
   var av: AVPlayer {
     if let engine { return engine }
@@ -29,15 +27,7 @@ final class Playback: NSObject, ObservableObject,
     engine = player
     return player
   }
-  private(set) lazy var layer: AVPlayerLayer = {
-    let layer = AVPlayerLayer(player: av)
-    if AVPictureInPictureController.isPictureInPictureSupported() {
-      pip = AVPictureInPictureController(playerLayer: layer)
-      pip?.delegate = self
-    }
-    return layer
-  }()
-  private var pip: AVPictureInPictureController?
+  private(set) lazy var layer = AVPlayerLayer(player: av)
   private var status: NSKeyValueObservation?
   private var rate: NSKeyValueObservation?
   private var ticker: Any?
@@ -95,69 +85,48 @@ final class Playback: NSObject, ObservableObject,
   var range: ClosedRange<Double> { trimming ? cut.start...cut.end : 0...cut.duration }
 
   weak var mainWindow: NSWindow?
-  private var automaticPanel: FloatingPlayer?
+  private var panel: FloatingPlayer?
+
   func automaticPiP(_ start: Bool) {
-    if start {
-      guard ready, playing, !floating, let screen = mainWindow?.screen ?? NSScreen.main else {
-        return
-      }
-      let panel = FloatingPlayer(player: self, screen: screen)
-      automaticPanel = panel
-      floating = true
-      panel.present()
-    } else if let panel = automaticPanel {
-      automaticPanel = nil
-      panel.orderOut(nil)
-      panel.contentView = nil
-      panel.close()
-      floating = false
-    }
+    if start && playing { showPiP(automatic: true) }
+    if !start && panel?.automatic == true { closePiP() }
   }
+
+  private func showPiP(automatic: Bool) {
+    guard ready, panel == nil, let screen = mainWindow?.screen ?? NSScreen.main else { return }
+    let window = FloatingPlayer(player: self, screen: screen, automatic: automatic)
+    panel = window
+    layer.player = nil
+    floating = true
+    window.present()
+  }
+
+  func closePiP() {
+    guard let panel else { return }
+    self.panel = nil
+    panel.orderOut(nil)
+    panel.contentView = nil
+    panel.close()
+    layer.player = av
+    floating = false
+  }
+
   func restoreWindow() {
-    automaticPiP(false)
+    closePiP()
     NSApp.activate(ignoringOtherApps: true)
     mainWindow?.makeKeyAndOrderFront(nil)
   }
+
   func togglePiP() {
-    if automaticPanel != nil {
-      restoreWindow()
-      return
-    }
-    if floating {
-      pip?.stopPictureInPicture()
-      return
-    }
-    guard let pip, pip.isPictureInPicturePossible else {
-      report?(
-        "Picture in Picture isn’t available for this video yet. Start playback and try again.")
-      return
-    }
-    pip.startPictureInPicture()
+    if floating { restoreWindow() } else { showPiP(automatic: false) }
   }
-  func pictureInPictureControllerDidStartPictureInPicture(
-    _ controller: AVPictureInPictureController
-  ) { floating = true }
-  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController)
-  { floating = false }
-  func pictureInPictureController(
-    _ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error
-  ) { report?(error.localizedDescription) }
-  func pictureInPictureController(
-    _ controller: AVPictureInPictureController,
-    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler:
-      @escaping (Bool) -> Void
-  ) {
-    NSApp.activate(ignoringOtherApps: true)
-    NSApp.mainWindow?.makeKeyAndOrderFront(nil)
-    completionHandler(true)
-  }
+
   func stop() {
     syncClock()
     remember()
     fileID = nil
     generation = UUID()
-    automaticPiP(false)
-    if floating { pip?.stopPictureInPicture() }
+    closePiP()
     converting?.cancel()
     converting = nil
     status = nil
