@@ -102,13 +102,13 @@ import Testing
 @Test func automaticWindowIsLargerAndInsetOnLaptop() {
   let screen = CGRect(x: 0, y: 50, width: 1470, height: 840)
   let rect = FloatingLayout.frame(video: CGSize(width: 1920, height: 1080), screen: screen)
-  #expect(rect.width == 490 && rect.maxX == 1450 && rect.minY == 70)
+  #expect(rect.width == 735 && rect.maxX == 1450 && rect.minY == 70)
   #expect(abs(rect.width / rect.height - CGFloat(16.0 / 9)) < 0.01)
 }
 @Test func portraitPanelFitsOnSecondaryDisplay() {
   let screen = CGRect(x: -1024, y: 25, width: 1024, height: 690)
   let rect = FloatingLayout.frame(video: CGSize(width: 720, height: 1280), screen: screen)
-  #expect(screen.contains(rect) && rect.height <= 345)
+  #expect(screen.contains(rect) && abs(rect.height - 483) < 0.01)
   #expect(abs(rect.width / rect.height - CGFloat(9.0 / 16)) < 0.01)
 }
 

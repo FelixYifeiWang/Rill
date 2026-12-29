@@ -1,16 +1,6 @@
 import AVKit
 import SwiftUI
 
-enum FloatingLayout {
-  static func frame(video: CGSize, screen: CGRect) -> CGRect {
-    let ratio: CGFloat = video.width > 0 && video.height > 0 ? video.width / video.height : 16.0 / 9
-    let target = min(560, max(400, (screen.width / 3).rounded()))
-    let width = min(target, screen.width - 40, screen.height * 0.5 * ratio)
-    let height = width / ratio
-    return CGRect(x: screen.maxX - width - 20, y: screen.minY + 20, width: width, height: height)
-  }
-}
-
 @MainActor
 final class FloatingPlayer: NSPanel {
   init(player: Playback, screen: NSScreen) {
